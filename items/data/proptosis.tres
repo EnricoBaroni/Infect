@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://items/data/item_data.gd" id="item"]
+[ext_resource type="Script" path="res://items/effects/effect_data.gd" id="effect_base"]
+[ext_resource type="Script" path="res://items/effects/proptosis_effect.gd" id="proptosis"]
+
+[sub_resource type="Resource" id="ProptosisEffect"]
+resource_name = "ProptosisEffect"
+script = ExtResource("proptosis")
+initial_size_scale = 2.0
+minimum_size_scale = 0.55
+initial_damage_multiplier = 2.5
+minimum_damage_multiplier = 0.35
+transition_distance = 120.0
+
+[resource]
+script = ExtResource("item")
+id = "proptosis"
+name = "Proptosis"
+description = "Tears start large and powerful, then shrink and lose damage with distance."
+quality = 3
+pool_tags = PackedStringArray("demo_attack_mutation")
+effects = Array[ExtResource("effect_base")]([SubResource("ProptosisEffect")])

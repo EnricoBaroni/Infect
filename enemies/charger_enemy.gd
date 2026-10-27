@@ -31,7 +31,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var room = get_room()
-	if not room.active:
+	if room == null or not room.active:
 		return
 	
 	var state = playback.get_current_node()

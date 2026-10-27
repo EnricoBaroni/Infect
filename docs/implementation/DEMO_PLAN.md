@@ -1,0 +1,241 @@
+# Infect demo implementation plan
+
+## Current milestone: combat, DNA economy, shop, and basic pools
+
+**Status: implemented and headless smoke-tested; visual gameplay validation remains pending.**
+
+### Combat and economy
+
+- Player starts at **3/3 health** and **8 DNA**. Run reset restores those values. Advancing a floor preserves unspent DNA.
+- Base tear attack fires **4 projectiles** per firing action.
+- Infection chance is **5% per projectile**. Existing luck evaluation scales it from 5% at 0 luck to a 50% cap at 10 luck. Proc projectiles are green, retain their normal damage, and infect on hit. Explosion hits from such a projectile also retain their normal damage.
+- Each enemy spawns one physical drop: value **1** normal, **2** infected. A pickup heals one point if health is missing; remaining value is added to DNA. A collected flag prevents duplicate payout from repeated overlap callbacks.
+
+### Shop and active pools
+
+The active Gacha Room now has three independent stands. Offers display name, description, and price. Purchases require sufficient DNA, re-stock immediately, and increase only that stand's base price by one. On floor transition, offers are rerolled and prices reset to **3 / 5 / 8 DNA**, while DNA is preserved. Steam Sale applies the existing global price multiplier. Lab Coupon discounts one selected offer by **1 DNA per coupon per floor**.
+
+Pools are allowlists in `world/shop_stand.gd`; item directory scanning is not used:
+
+- **Adaptations:** Blood Clot, Roid Rage, Screw, Cat-O-Nine-Tails, Growth Hormones.
+- **Economy / Infection:** Green Bounty, Patient Zero, Contagious Shot, Steam Sale, Lab Coupon.
+- **Attack Mutations:** Cricket's Body (`crickets_body` resource), Spoon Bender, Rubber Cement, 20/20.
+
+Gachapon scenes and resources remain in the repository for historical reference but are no longer placed in the active shop room. New effects use the existing inventory, reactive-effect and attack-evaluation pipelines. Contagious Shot grants one extra hit only to infection-proc projectiles. Patient Zero has a luck-adjusted chance to infect the nearest living, uninfected enemy within 120 pixels when an infected enemy dies. 20/20 adds four shots to the base four-shot volley and retains its 20% damage reduction.
+
+### Files changed in this milestone
+
+- Shop state and run reset: `system/Global.gd`, `world/world_dungeon.gd`, `world/world_dungeon_random.gd`, `items/effects/shop_price_multiplier_runtime.gd`.
+- Combat, drops and active room: `attacks/attack_data.gd`, `attacks/bullet.gd`, `player/systems/weapon_system.gd`, `world/drop.gd`, `world/templates/gacha_room_template.tscn`, `world/shop_stand.gd`, `world/shop_stand.tscn`.
+- Items/effects: `items/effects/contagious_shot_effect.gd`, `items/effects/patient_zero_effect.gd`, `items/effects/patient_zero_runtime.gd`, `items/effects/lab_coupon_effect.gd`, `items/effects/lab_coupon_runtime.gd`, `items/data/contagious_shot.tres`, `items/data/patient_zero.tres`, `items/data/lab_coupon.tres`, `items/data/twenty_twenty.tres`.
+- Starting health: `player/player_base_stats.tres`, `player/player_stats.tres` (carried forward from the prior combat foundation).
+- Reproducible checks: `tests/demo_economy_smoke_test.gd`, `tests/demo_economy_smoke_test.tscn`.
+- Guidance: `AGENTS.md`.
+
+### Checks run
+
+- Godot 4.7.2 headless editor scan/import completed without GDScript parse errors after fixing one static type annotation. The installed Steam build reports it cannot write `user://logs` / editor settings and cannot read the Windows root certificate store; these environment warnings did not prevent running the project checks.
+- `godot --headless --path . --quit-after 180 res://tests/demo_economy_smoke_test.tscn` — **PASS**. Checks starting health/DNA, base infection chance and luck scaling, infected projectile damage + infection + green tint, 20/20 volley scaling, normal/infected pickup healing and DNA conversion, one-time pickup, explicit pool sizes, purchase balance guard, independent prices, floor reset with DNA preservation, Lab Coupon, and run reset against stale shop effects.
+- `godot --headless --path . --quit-after 180` — project main scene started without gameplay script errors in the captured output.
+- `git diff --check` — **PASS** (only line-ending normalization warnings).
+
+### Remaining validation and scope
+
+Visual presentation and live player input have not been verified in the Godot window. The patient-zero propagation and second-target infection behavior are statically implemented but are not exercised probabilistically by the smoke test. Other new attack mutations remain for the next milestone. This milestone is complete; stop here.
+
+## Current milestone: Soy Milk, Proptosis, and Lord of the Pit
+
+**Status: implemented and headless smoke-tested; visual gameplay validation remains pending.**
+
+### Implemented behavior
+
+- Soy Milk is in the attack mutation pool. It multiplies damage and the fire interval by **0.2** (about five times the firing rate). Its stat effect runs after additive stat effects, so it remains 20% of the corresponding post-additive damage with 20/20 and other stat upgrades. Stats still reset from the base resource on every recalculation, so the multiplier does not compound.
+- Proptosis is in the attack mutation pool. Configurable defaults are size **2.0 → 0.55**, damage multiplier **2.5 → 0.35**, over **120 traveled pixels**. Both visual sprite and hitbox scale with distance. Fragments begin at their parent’s distance progress and use the parent’s pre-Proptosis damage as their base, then decay along the same curve. Cricket’s Body remains limited to one fragment generation.
+- Lord of the Pit is in the attack mutation pool. Bush and Grass use collision layer 7; while active, the player ignores layer 7 and enables enemy layer 3 so enemies remain blockers. Wall layer 1 and all other original mask bits remain active. A blue drawn aura and tinted, widened existing shadow provide feedback. Duplicate sources are reference-counted and restore the original mask/shadow when the final source is removed.
+- Projectile infection is rolled once. Cricket’s Body fragments and spawned shards copy the resolved infected/not-infected result and mark it resolved, so setup does not roll again. Contagious Shot pierce keeps the same projectile decision on its additional target. The base probability and luck scaling are unchanged.
+- 20/20, Cricket’s Body, Spoon Bender, Rubber Cement, and Proptosis compose through the existing attack evaluation path: split count, fracture, homing, bounce, and distance scaling occupy separate attack fields. Soy Milk uses the existing stat recalculation path.
+
+### Active attack mutation pool
+
+The explicit allowlist now has seven resources: Cricket’s Body, Spoon Bender, Rubber Cement, 20/20, Soy Milk, Proptosis, and Lord of the Pit. No other item was added.
+
+### Files changed in this milestone
+
+- Attack configuration and projectile behavior: `attacks/attack_data.gd`, `attacks/bullet.gd`.
+- Player stat ordering and Lord of the Pit state: `player/systems/stat_evaluation_system.gd`, `player/player.gd`.
+- Pool: `world/shop_stand.gd`.
+- New resources/effects: `items/data/soy_milk.tres`, `items/data/proptosis.tres`, `items/data/lord_of_the_pit.tres`, `items/effects/soy_milk_effect.gd`, `items/effects/proptosis_effect.gd`, `items/effects/lord_of_the_pit_effect.gd`, `items/effects/lord_of_the_pit_runtime.gd`, `items/effects/lord_of_the_pit_aura.gd`.
+- Deterministic smoke coverage: `tests/demo_economy_smoke_test.gd`.
+- Guidance: `AGENTS.md`.
+
+### Checks run
+
+- Godot 4.7.2 headless editor scan/import completed without GDScript parse errors. It still reports the environment’s certificate-store and read-only Steam editor-settings warnings.
+- `godot --headless --path . --quit-after 240 res://tests/demo_economy_smoke_test.tscn` — **PASS**. In addition to the prior economy checks, verifies Soy Milk’s 20% result after 20/20 and stable recalculation; four-way base attack compatibility; combined 20/20, Cricket’s Body, Spoon Bender, Rubber Cement, and Proptosis attack fields; Proptosis damage/size at zero and half transition distance; one-generation fragments inheriting the infection result; and Lord of the Pit ignoring Bush/Grass while keeping wall/enemy mask bits and restoring the original mask.
+- `git diff --check` — **PASS** (line-ending normalization warnings only).
+
+### Remaining validation and scope
+
+The tests inspect collision masks and visual node properties headlessly; they do not establish visible aura/shadow quality or prove physical passage through obstacles in a rendered game. Live controls and close-versus-long-range combat still need manual in-game validation. No Almond Milk, Brimstone, Continuum, Technology, Technology Zero, additional content, rooms, or bosses were added. This milestone is complete; stop here.
+
+## Hito 3: integration and demo preparation
+
+**Status: implemented and statically validated with Godot 4.7.2 headless checks; visual gameplay validation remains pending.**
+
+### Integration corrections
+
+- Kept the run at **3/3 health**, **8 DNA**, and **4 base projectiles**. Infection is rolled per projectile at **5%**, with the existing luck adjustment up to 50%. Infected projectiles stay green and keep normal damage while applying infection.
+- Kept one physical pickup per enemy (normal value **1**, infected value **2**); a pickup heals one health when missing it, then converts its remaining value to DNA. Full-health pickups convert their full value.
+- Consolidated 20/20 with the four-way base spread: it now adds one nearby partner trajectory to each base trajectory, for **8 paired projectiles** total, while retaining its existing **20% damage reduction**. Soy Milk's stat multipliers remain post-additive and do not accumulate on recalculation. Cricket's Body fragments inherit infection and Proptosis distance progress, and remain limited to one generation. Spoon Bender homing, Rubber Cement bounce limits, and Lord of the Pit layer behavior remain on the existing projectile/collision systems.
+- Steam Sale is applied to the stand's base price first; Lab Coupon subtracts one DNA from one purchased offer and consumes one use. A purchase raises the stand's undiscounted base price, so the same coupon is not applied again to future offers.
+
+### Floor configuration
+
+- `WorldDungeonRandom` now reads explicit per-floor `FloorConfiguration` resources and keeps its linear Gacha/Shop → combat → boss path.
+- Floors **1 and 2** explicitly use the existing `family_one` room templates and boss template. Floors **3 and 4** are registered as empty `family_two` placeholders; no rooms, enemies, or bosses were fabricated.
+- A transition is rejected while the next floor lacks complete content. The current floor and DNA remain unchanged, and shop offers/prices do not reset until a configured transition can proceed. The demo currently cannot advance from floor 2 until the designer supplies family two and boss content.
+
+### Main files changed in Hito 3
+
+- Attack pairing and emission: `items/data/twenty_twenty.tres`, new `attacks/paired_volley_effect.gd`, `player/systems/projectile_system.gd`.
+- Floor registration and transition guard: new `world/floor_configuration.gd`, `world/floor_configurations/floor_01.tres` through `floor_04.tres`, `world/world_dungeon_random.gd`, `world/world_dungeon_random.tscn`.
+- Reproducible checks: `tests/demo_economy_smoke_test.gd`.
+- Guidance and this status: `AGENTS.md`, `docs/implementation/AGENT_CONTEXT.md`, `docs/implementation/PLAYTEST_MATRIX.md`, `docs/implementation/backlog.md`, `docs/implementation/DEMO_PLAN.md`.
+
+### Checks and validation status
+
+- Godot 4.7.2 headless editor scan/import completed filesystem scan and script-class registration without project parse errors. The Steam installation reported its certificate-store and read-only editor-settings warnings.
+- `godot --headless --path . --quit-after 240 res://tests/demo_economy_smoke_test.tscn` — **PASS**. Covers start stats, infection chance/luck and infected damage, drops/healing/DNA, shop allowlists/purchase guard/independent prices/restock, Steam Sale + one-use Lab Coupon, run reset safety, 20/20 eight-shot pairing and damage, existing attack composition, Proptosis, infection inheritance, Lord of the Pit mask restoration, floor family assignments and blocked empty floors.
+- `godot --headless --path . --quit-after 120` — main scene starts without gameplay script errors in captured output.
+- `git diff --check` — **PASS** (Git reports existing LF normalization warnings).
+- These are static and headless checks only. Projectile tint, aura/shadow readability, bounce/homing in a rendered match, room transitions, and the shop's in-game presentation have not been visually validated.
+
+### Pending content and manual validation
+
+- Designer content pending: room family two and a boss scene for floors 3 and 4. No fallback duplication is used.
+- One consolidated in-game checklist: (1) start/restart and verify 3/3 health, 8 DNA, four base tears; (2) fire repeatedly and inspect 5% green proc shots still damaging/infecting, then compare luck; (3) kill normal/infected enemies and verify a single pickup worth 1/2, healing-first conversion, and no duplicate pickup payout; (4) buy at each shop stand, verify its offer changes and only its price rises, test insufficient DNA, Steam Sale, one Lab Coupon per floor, floor reset and DNA preservation; (5) acquire Soy Milk, 20/20, Cricket's Body, Spoon Bender, Rubber Cement, Proptosis, and Lord of the Pit in combinations and observe cadence/damage, paired volley, bounded fragments, imperfect homing, wall bounce, distance scaling, infection inheritance, and bush passage while walls/enemies still block; (6) clear the boss on floor 1 and confirm configured floor 2 starts with retained DNA and reset shop state; (7) confirm floor 2 → 3 reports missing content and leaves state unchanged until family two is authored.
+
+Hito 3 is complete; stop before adding new mutation items or designing future floors.
+
+## Hito 4: coherencia del combate, enemigos e infección
+
+**Estado: implementado y validado con smoke test y arranque headless; validación visual en Godot pendiente.**
+
+### Cambios del hito
+
+- La selección normal de enemigos ahora es una allowlist explícita en `world/world_dungeon_random.gd`: Bat, Bully, Globin, Host, Nerd, Pooter y Rapper. Charger queda excluido porque `start_attack()` está vacío; Hopper solo hereda el comportamiento base y no implementa movimiento/ataque; Mulligan carece de ataque. Sus escenas y recursos se conservan.
+- La infección multiplica la velocidad efectiva una sola vez, sin sustituir modificadores de dificultad o variación. El cálculo visual conserva los colores de estado del enemigo y los combina con la infección; Host mantiene visible el verde al alternar abierto/cerrado.
+- Enemigos, drops, efectos de impacto/muerte y proyectiles se asocian a su habitación. Al desactivar una habitación se limpian sus proyectiles. Los proyectiles caducan por alcance o vida útil; proyectiles, fragmentos, homing y explosiones no afectan enemigos de otra habitación. Los fragmentos conservan la decisión de infección resuelta y sus límites de generación.
+- La lista de puntos de aparición considera solo `Marker2D`, evitando confundir Bush/Grass bajo el nodo `SpawnPoints` con marcadores. Se comprobó que los cinco puntos de las plantillas de combate 1–5 no intersectan las capas de pared/obstáculo consultadas.
+- Las máscaras de Bat y Globin incluyen paredes, enemigos y obstáculos; Lord of the Pit mantiene su comportamiento de atravesar únicamente obstáculos configurados y restaurar la máscara original.
+- No se cambió la economía: salud 3, ADN inicial 8, cuatro proyectiles base y una recogida física normal/infectada de valor 1/2 con curación prioritaria.
+
+### Archivos principales de Hito 4
+
+- `world/world_dungeon_random.gd`, `world/room.gd`, `world/grass.gd`.
+- `enemies/enemy_base.gd`, `enemies/host_enemy.gd`, scripts y escenas de enemigos seleccionados.
+- `attacks/bullet.gd`, `attacks/beam_segment.gd`, `attacks/lob_burst_projectile.gd`, y los proyectiles especializados de `attacks/`.
+- `player/systems/projectile_system.gd`, `player/systems/weapon_system.gd`.
+- `tests/demo_economy_smoke_test.gd`.
+- Guía y documentación: `AGENTS.md`, `docs/implementation/AGENT_CONTEXT.md`, `docs/implementation/PLAYTEST_MATRIX.md`, `docs/implementation/backlog.md`.
+
+### Comprobaciones y estado de validación
+
+- Godot 4.7.2 Steam, análisis/importación headless del editor — completado sin errores de parseo de scripts. El proceso muestra avisos del almacén de certificados y no puede guardar preferencias en la instalación Steam de solo lectura.
+- `godot --headless --path . --quit-after 360 res://tests/demo_economy_smoke_test.tscn` — **PASS**. Incluye economía y tienda previa, allowlist (y conserva Hopper como recurso), colisiones de roster, infección única/feedback Host, cinco plantillas de aparición, drop físico único, aislamiento entre habitaciones, caducidad y limpieza de proyectiles.
+- `godot --headless --path . --quit-after 120` — **PASS**, escena principal arranca sin errores de gameplay en la salida capturada.
+- `git diff --check` — **PASS**, con avisos de normalización LF/CRLF.
+- El smoke test termina con un aviso de 2 instancias ObjectDB y un recurso retenidos (AudioStream); no impide PASS y no se amplió el alcance para perseguir el aviso. También aparecen avisos del entorno por `user://logs` y certificados.
+
+### Lista manual consolidada pendiente
+
+1. Inicia y reinicia una partida: verifica 3/3 de salud, 8 ADN y cuatro proyectiles base; dispara hasta observar proyectiles infectados verdes que también dañan e infectan.
+2. Mata enemigos normales e infectados; recoge cada drop con salud incompleta y completa. Comprueba una recogida física por enemigo, curación prioritaria y conversión del valor sobrante en ADN.
+3. En la tienda, revisa objeto, efecto y precio de los tres puestos; prueba saldo insuficiente, compra y reabastecimiento. Confirma precios independientes (3/5/8 iniciales, solo sube el puesto comprado), Steam Sale y Lab Coupon de un solo uso.
+4. Tras el cambio configurado de planta, verifica que el ADN se conserva, las ofertas se renuevan, los precios vuelven a 3/5/8 y el cupón se repone. Comprueba que la transición a la planta 3 incompleta queda bloqueada sin alterar el estado.
+5. Prueba Cricket's Body, Spoon Bender, Rubber Cement, 20/20, Soy Milk, Proptosis y Lord of the Pit por separado y combinados; observa daño/cadencia, pareja de disparos, fragmentación limitada, homing, rebote, escalado por distancia e infección heredada.
+6. Recorre habitaciones y comprueba que no quedan proyectiles de la anterior, no dañan enemigos ajenos y vencen por alcance/tiempo; que efectos/inventario no se duplican. Revisa los siete enemigos activos, su comportamiento infectado, el feedback de Host, los puntos de aparición y que Lord of the Pit solo permite atravesar Bush/Grass, manteniendo paredes y restaurando la máscara.
+
+No se ha validado visualmente ningún efecto ni tránsito en una ventana de Godot. Hito 4 queda cerrado aquí; no se inicia el siguiente hito.
+
+## Hito 5: cierre funcional del catálogo activo
+
+**Estado: implementado y validado con el smoke test económico y arranque/análisis headless; validación visual manual pendiente.**
+
+### Catálogo y compatibilidad
+
+- Los tres pools siguen siendo allowlists exactas de 5 Adaptaciones, 5 objetos de Economía/Infección y 7 Mutaciones mayores. El smoke comprueba los 17 IDs, sus recursos, descripciones y scripts de efecto conectados. Los recursos no listados permanecen conservados y desactivados.
+- Las cinco Adaptaciones usan el evaluador de estadísticas que restablece desde la base antes de aplicar efectos; Soy Milk continúa al final de los efectos aditivos. La comprobación recalcula stats para validar que el multiplicador no se acumula.
+- 20/20 conserva el disparo de ocho proyectiles a partir de cuatro trayectorias, con reducción de daño del 20%. Soy Milk no altera el conteo de fragmentos de Cricket's Body. Los fragmentos creados en la prueba combinada conservan homing de Spoon Bender, rebotes acotados de Rubber Cement y progreso de tamaño/daño de Proptosis, y no pueden volver a fragmentarse.
+- El disparo original resuelve infección una vez y los fragmentos heredan el resultado resuelto. Patient Zero filtra candidatos al cuarto de origen, y omite enemigos ya infectados; así no selecciona enemigos inactivos/ajenos al cuarto.
+
+### Defectos corregidos
+
+- Green Bounty antes acreditaba ADN directamente al matar, evitando que su recompensa participara en la curación prioritaria de los drops. Ahora añade su recompensa al valor de la única recogida física: su configuración actual suma 1 al drop normal y 3 al drop infectado (valor base 1/2 más `drops_per_kill = 1` e `infected_bonus = 2`). Al recogerla se cura primero y el valor restante pasa a ADN.
+- Patient Zero antes buscaba en la escena entera y podía elegir un enemigo de otra habitación. El evento de muerte ahora incluye su habitación, y Patient Zero limita la propagación a enemigos vivos, no infectados y del mismo cuarto activo.
+- Steam Sale/Lab Coupon, reabastecimiento/precio independiente, reset de planta y compras con saldo ya tienen cobertura reproducible en el smoke previo; no se cambiaron sus reglas ni los precios.
+
+### Archivos principales de Hito 5
+
+- Efectos y recursos: `items/effects/gain_drops_on_kill_effect.gd`, `items/effects/gain_drops_on_kill_runtime.gd`, `items/effects/patient_zero_runtime.gd`, `items/data/green_bounty.tres`.
+- Evento de muerte y recogida: `enemies/enemy_base.gd`, `world/drop.gd`.
+- Pools y compatibilidad cubierta: `world/shop_stand.gd`, `attacks/bullet.gd`, `attacks/attack_data.gd`, sistemas de stats/proyectiles, recursos activos de `items/data/`.
+- Pruebas y documentación: `tests/demo_economy_smoke_test.gd`, `docs/implementation/DEMO_PLAN.md`.
+
+### Comprobaciones
+
+- Godot 4.7.2: `--headless --path . --quit-after 480 res://tests/demo_economy_smoke_test.tscn` — **PASS**. Verifica listas exactas, recursos/efectos conectados, compatibilidad de mutaciones y fragmentos, Green Bounty → drop único → curación/DNA, Patient Zero sin cruce de habitación ni reinfección, economía y tienda anteriores.
+- Godot 4.7.2: análisis/importación headless del editor — terminó sin errores de parseo. La instalación Steam no puede guardar sus preferencias en Program Files y muestra el aviso del almacén de certificados.
+- Godot 4.7.2: `--headless --path . --quit-after 120` — **PASS**, arranque de escena principal sin errores de gameplay en la salida capturada.
+- `git diff --check` — **PASS**; quedan avisos de normalización LF/CRLF en archivos preexistentes/modificados.
+- El smoke sigue mostrando el aviso de 2 instancias ObjectDB y 1 recurso retenidos al salir, además de avisos de entorno para `user://logs` y certificados. El resultado de prueba termina en **PASS**.
+
+### Lista manual consolidada pendiente
+
+1. Inicia y reinicia: confirma 3/3 de salud, 8 ADN, cuatro disparos base y procs de infección verdes que también dañan e infectan.
+2. Mata enemigos normales/infectados y recoge con salud completa e incompleta. Verifica un drop por enemigo, curación prioritaria y conversión del sobrante a ADN; compra Green Bounty y repite, comprobando el mayor valor en el mismo drop físico.
+3. Prueba Patient Zero y Contagious Shot: la propagación de Patient Zero debe afectar un enemigo elegible de la misma habitación, nunca uno de otra/inactiva ni reinfectar al ya infectado; los procs del disparo deben poder alcanzar un segundo objetivo.
+4. Revisa en los tres puestos nombre, efecto y precio; prueba saldo insuficiente, compra y reabastecimiento, incremento solo del puesto comprado, Steam Sale, un Lab Coupon por planta, y transición configurada con ADN conservado y precios/ofertas renovados.
+5. Compra las 17 ofertas disponibles. En especial combina Soy Milk + 20/20, Soy Milk + Cricket's Body, Cricket's Body + Spoon Bender, Cricket's Body + Rubber Cement y Proptosis + Cricket's Body; observa conteo, cadencia/daño, homing, rebotes limitados, fragmentación no recursiva, progreso de Proptosis e infección heredada.
+6. Obtén y retira Lord of the Pit mediante el flujo de inventario disponible; verifica que solo permite atravesar Bush/Grass configurados y restaura la máscara original. Al cambiar de habitación, verifica limpieza de proyectiles y ausencia de daño cruzado.
+
+Esta lista aún no se ha ejecutado visualmente dentro de Godot. Hito 5 queda cerrado aquí; no se inicia el siguiente.
+
+## Hito 6: tres jefes nuevos y progresión de encuentros
+
+**Estado: implementado, smoke test y arranque headless completados; validación visual pendiente.**
+
+### Encuentros y valores
+
+- `FloorConfiguration` ahora lleva una escena de jefe explícita. La sala de jefe común conserva sus recursos históricos, pero `Room.set_boss_scene()` reemplaza su selección de enemigo al generar el encuentro.
+- Planta 1: Rapper. Planta 2: Charger Boss. Planta 3: Summoner Boss. Planta 4: Artillery Boss. Las plantas 3 y 4 solo registran la escena de jefe; continúan sin gacha/sala de jefe/plantillas de combate, por lo que `has_content()` las mantiene bloqueadas y no se usan sustituciones.
+- **Charger Boss:** 55 de salud, daño de contacto 2; busca alinearse, avisa durante 0,75 s, carga a velocidad 340 por hasta 0,55 s y recupera durante 1,1 s. Si una colisión o el límite interior corta la carga, entra en recuperación inmediatamente.
+- **Summoner Boss:** 48 de salud, 24 de velocidad; se mantiene a distancia, dispara proyectiles dirigidos con aviso breve e intenta invocar un Pooter cada 4,5 s. Máximo configurable de 3. Usa `Marker2D` ya existentes (o el marcador central existente si no hay puntos), y una consulta física rechaza paredes, obstáculos, jugador y enemigos. Al morir deja de invocar, limpia sus secundarios y sus disparos.
+- **Artillery Boss:** 52 de salud, 22 de velocidad; mantiene distancia y avisa antes de alternar abanicos dirigidos de 3 proyectiles: abanico estrecho de ±4° y dispersión limitada de ±16°. Dispara a 1,25 de daño y velocidad 175. Al morir limpia sus proyectiles hostiles.
+- Los tres reutilizan `EnemyBase`, Hurtbox/Hitbox, sala y proyectiles actuales. Sus estadísticas, daño y cadencias son exportados/configurables. Utilizan sprites existentes con tintes sencillos; no se añadieron ataques radiales, rayos, áreas persistentes ni recursos de arte.
+
+### Archivos principales de Hito 6
+
+- Nuevos jefes: `enemies/charger_boss.gd` + `.tscn`, `enemies/summoner_boss.gd` + `.tscn`, `enemies/artillery_boss.gd` + `.tscn`.
+- Progresión y soporte: `world/floor_configuration.gd`, `world/floor_configurations/floor_01.tres` a `floor_04.tres`, `world/world_dungeon_random.gd`, `world/room.gd`, `enemies/enemy_base.gd`.
+- Cobertura reproducible: `tests/demo_economy_smoke_test.gd`.
+
+### Comprobaciones y límites
+
+- Godot 4.7.2 `--headless --editor --quit` — análisis/importación y registro de clases completados sin errores de script. Se repitió después de añadir los tres scripts.
+- Godot 4.7.2 `--headless --path . --quit-after 900 res://tests/demo_economy_smoke_test.tscn` — **PASS**. Comprueba configuración de los cuatro jefes y bloqueo de plantas incompletas; reemplazo del Rapper baked por Charger; fase de señal/carga/recuperación; invocación segura, límite 3 y limpieza de secundarios; abanicos diferenciados de tres disparos y limpieza de proyectiles hostiles.
+- Godot 4.7.2 `--headless --path . --quit-after 180` — **PASS**, escena principal iniciada sin errores de gameplay en la salida capturada.
+- `git diff --check` — **PASS**, con avisos de normalización LF/CRLF preexistentes.
+- El smoke continúa mostrando el aviso de recursos ObjectDB/AudioStream retenidos al cerrar y advertencias de logs/certificados del entorno Steam; termina en **PASS**.
+- No se ha validado visualmente la legibilidad de señales, el ritmo real, la colisión del Charger contra paredes, ni la experiencia de los encuentros en ventana. Las plantas 3 y 4 no pueden recorrerse hasta que existan sus plantillas de habitación; sus jefes quedan registrados y sus escenas se prueban en el smoke.
+
+### Prueba manual consolidada pendiente
+
+1. Inicia/reinicia y confirma 3/3 de salud, 8 ADN, cuatro disparos, infección visual y daño normal; recoge drops normales/infectados con/sin Green Bounty y verifica curación prioritaria.
+2. Prueba Patient Zero/Contagious Shot en un mismo cuarto y entre cuartos; revisa que la tienda mantenga pools, precios independientes, descuentos y renovación al avanzar a la planta 2.
+3. En planta 1, completa el encuentro Rapper y valida la transición. En planta 2, prueba la señal previa, carga, límites de sala, daño y recuperación vulnerable del Charger Boss.
+4. Prueba Summoner Boss en una sala con puntos existentes: distancia, proyectiles anunciados, hasta tres Pooters, posiciones libres de obstáculos y limpieza de secundarios/proyectiles al morir.
+5. Prueba Artillery Boss: aviso, abanico estrecho seguido de dispersión, daño/cadencia, límites de sala y limpieza de disparos al morir.
+6. Durante los jefes, comprueba proyectiles normales/infectados, infección una sola vez, muerte/recompensa y fin del encuentro. Verifica que planta 2 → 3 siga bloqueada y no cambie el saldo, precios u ofertas.
+
+Esta prueba no se ha ejecutado visualmente. Hito 6 queda cerrado; no se inicia el siguiente.

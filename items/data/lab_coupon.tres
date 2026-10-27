@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://items/data/item_data.gd" id="1"]
+[ext_resource type="Script" path="res://items/effects/effect_data.gd" id="effect"]
+[ext_resource type="Script" path="res://items/effects/lab_coupon_effect.gd" id="coupon"]
+
+[sub_resource type="Resource" id="LabCoupon"]
+resource_name = "LabCouponEffect"
+script = ExtResource("coupon")
+
+[resource]
+script = ExtResource("1")
+id = "lab_coupon"
+name = "Lab Coupon"
+description = "Discounts one shop offer by 1 DNA on each plant."
+quality = 2
+pool_tags = PackedStringArray("demo_economy_infection")
+effects = Array[ExtResource("effect")]([SubResource("LabCoupon")])

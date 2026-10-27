@@ -1,0 +1,28 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://enemies/rapper_enemy.tscn" id="1_base"]
+[ext_resource type="Script" path="res://enemies/artillery_boss.gd" id="2_boss"]
+[ext_resource type="Script" path="res://system/stats.gd" id="3_stats"]
+[ext_resource type="Texture2D" path="res://assets/Enemies/NERD.png" id="4_texture"]
+
+[sub_resource type="Resource" id="BossStats"]
+script = ExtResource("3_stats")
+health = 52.0
+max_health = 52.0
+move_speed = 22.0
+metadata/_custom_type_script = "res://system/stats.gd"
+
+[node name="ArtilleryBoss" instance=ExtResource("1_base")]
+script = ExtResource("2_boss")
+stats = SubResource("BossStats")
+
+[node name="Sprite2D" parent="." index="0"]
+scale = Vector2(0.72, 0.72)
+texture = ExtResource("4_texture")
+hframes = 4
+vframes = 4
+modulate = Color(1, 0.45, 0.38, 1)
+
+[node name="AnimationTree" parent="." index="4"]
+active = false
+

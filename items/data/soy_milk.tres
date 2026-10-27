@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://items/data/item_data.gd" id="item"]
+[ext_resource type="Script" path="res://items/effects/effect_data.gd" id="effect_base"]
+[ext_resource type="Script" path="res://items/effects/soy_milk_effect.gd" id="soy_milk"]
+
+[sub_resource type="Resource" id="SoyMilkEffect"]
+resource_name = "SoyMilkEffect"
+script = ExtResource("soy_milk")
+fire_rate_multiplier = 0.2
+damage_multiplier = 0.2
+
+[resource]
+script = ExtResource("item")
+id = "soy_milk"
+name = "Soy Milk"
+description = "Fires about five times faster for 20% damage per tear."
+quality = 3
+pool_tags = PackedStringArray("demo_attack_mutation")
+effects = Array[ExtResource("effect_base")]([SubResource("SoyMilkEffect")])

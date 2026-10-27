@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://items/data/item_data.gd" id="item"]
+[ext_resource type="Script" path="res://items/effects/effect_data.gd" id="effect_base"]
+[ext_resource type="Script" path="res://items/effects/lord_of_the_pit_effect.gd" id="lord_of_the_pit"]
+
+[sub_resource type="Resource" id="LordOfThePitEffect"]
+resource_name = "LordOfThePitEffect"
+script = ExtResource("lord_of_the_pit")
+
+[resource]
+script = ExtResource("item")
+id = "lord_of_the_pit"
+name = "Lord of the Pit"
+description = "Pass through bushes and grass."
+quality = 3
+pool_tags = PackedStringArray("demo_attack_mutation")
+effects = Array[ExtResource("effect_base")]([SubResource("LordOfThePitEffect")])

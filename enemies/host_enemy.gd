@@ -37,7 +37,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var room = get_room()
-	if not room.active:
+	if room == null or not room.active:
 		return
 	
 	var state = playback.get_current_node()
@@ -52,7 +52,7 @@ func _physics_process(delta: float) -> void:
 
 func start_attack() -> void:
 	var room = get_room()
-	if not room.active:
+	if room == null or not room.active:
 		return
 	if not can_see_player(
 	ray_cast_2d,
@@ -76,9 +76,12 @@ func toggle_state() -> void:
 	opened = !opened
 
 	if opened:
-		modulate = OPEN_COLOR
+		_recalculate_status_visual()
 	else:
-		modulate = CLOSED_COLOR
+		_recalculate_status_visual()
 	state_timer.start(2.0)
+
+func _get_enemy_state_visual_tint() -> Color:
+	return OPEN_COLOR if opened else CLOSED_COLOR
 func can_take_damage() -> bool:
 	return opened

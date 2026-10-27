@@ -15,10 +15,23 @@ var infection_mode := false
 @onready var hurtbox: Hurtbox = $Hurtbox
 @onready var blink_animation_player: AnimationPlayer = $BlinkAnimationPlayer
 @onready var hurt_audio_stream_player: AudioStreamPlayer2D = $HurtAudioStreamPlayer
+<<<<<<< Updated upstream
+=======
+@onready var inventory: InventorySystem = $InventorySystem
+@onready var stat_evaluation: StatEvaluationSystem = $StatEvaluationSystem
+@onready var weapon_system: WeaponSystem = get_node_or_null("WeaponSystem")
+@onready var shadow_sprite: Sprite2D = $ShadowSprite2D
+>>>>>>> Stashed changes
 
 
 @onready var body_playback = body_animation_tree.get("parameters/StateMachine/playback") as AnimationNodeStateMachinePlayback
 @onready var head_playback = head_animation_tree.get("parameters/StateMachine/playback") as AnimationNodeStateMachinePlayback
+
+var _lord_of_the_pit_sources := 0
+var _lord_original_collision_mask := 0
+var _lord_original_shadow_modulate := Color.WHITE
+var _lord_original_shadow_scale := Vector2.ONE
+var _lord_aura: Node2D
 
 func _ready() -> void:
 	hurtbox.hurt.connect(take_hit.call_deferred)
@@ -40,6 +53,34 @@ func die() -> void:
 	hide()
 	remove_from_group("player")
 	process_mode = Node.PROCESS_MODE_DISABLED
+
+func add_lord_of_the_pit() -> void:
+	if _lord_of_the_pit_sources == 0:
+		_lord_original_collision_mask = collision_mask
+		_lord_original_shadow_modulate = shadow_sprite.modulate
+		_lord_original_shadow_scale = shadow_sprite.scale
+		set_collision_mask_value(7, false)
+		set_collision_mask_value(3, true)
+		shadow_sprite.modulate = Color(0.45, 0.68, 1.0, 0.9)
+		shadow_sprite.scale = _lord_original_shadow_scale * Vector2(1.25, 0.9)
+		_lord_aura = Node2D.new()
+		_lord_aura.set_script(preload("res://items/effects/lord_of_the_pit_aura.gd"))
+		_lord_aura.name = "LordOfThePitAura"
+		_lord_aura.position = Vector2(0.0, -2.0)
+		_lord_aura.z_index = -1
+		add_child(_lord_aura)
+	_lord_of_the_pit_sources += 1
+
+func remove_lord_of_the_pit() -> void:
+	_lord_of_the_pit_sources = maxi(0, _lord_of_the_pit_sources - 1)
+	if _lord_of_the_pit_sources > 0:
+		return
+	collision_mask = _lord_original_collision_mask
+	shadow_sprite.modulate = _lord_original_shadow_modulate
+	shadow_sprite.scale = _lord_original_shadow_scale
+	if is_instance_valid(_lord_aura):
+		_lord_aura.queue_free()
+	_lord_aura = null
 
 func take_hit(other_hitbox: Hitbox) -> void:
 	hurt_audio_stream_player.play()

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://items/data/item_data.gd" id="1"]
+[ext_resource type="Script" path="res://items/effects/effect_data.gd" id="effect"]
+[ext_resource type="Script" path="res://items/effects/contagious_shot_effect.gd" id="contagious"]
+
+[sub_resource type="Resource" id="ContagiousShot"]
+resource_name = "ContagiousShotEffect"
+script = ExtResource("contagious")
+extra_infection_targets = 1
+
+[resource]
+script = ExtResource("1")
+id = "contagious_shot"
+name = "Contagious Shot"
+description = "Infection procs let a projectile continue through one additional enemy."
+quality = 3
+pool_tags = PackedStringArray("demo_economy_infection")
+effects = Array[ExtResource("effect")]([SubResource("ContagiousShot")])

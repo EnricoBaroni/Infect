@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://items/data/item_data.gd" id="1"]
+[ext_resource type="Script" path="res://items/effects/effect_data.gd" id="effect"]
+[ext_resource type="Script" path="res://items/effects/patient_zero_effect.gd" id="patient_zero"]
+
+[sub_resource type="Resource" id="PatientZero"]
+resource_name = "PatientZeroEffect"
+script = ExtResource("patient_zero")
+radius = 120.0
+proc_chance = 0.25
+luck_to_full = 10.0
+max_proc_chance = 0.75
+
+[resource]
+script = ExtResource("1")
+id = "patient_zero"
+name = "Patient Zero"
+description = "An infected enemy has a chance to infect the nearest nearby enemy when it dies. Luck improves the chance."
+quality = 3
+pool_tags = PackedStringArray("demo_economy_infection")
+effects = Array[ExtResource("effect")]([SubResource("PatientZero")])

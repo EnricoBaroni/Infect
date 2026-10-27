@@ -39,14 +39,28 @@ func _ready() -> void:
 # CORE
 
 func die() -> void:
+<<<<<<< Updated upstream
+=======
+	if _dead:
+		return
+	_dead = true
+	var death_payload := {
+		"enemy": self,
+		"enemy_name": name,
+		"infected": infected,
+		"position": global_position,
+		"room": get_room(),
+		"physical_drop_bonus": 0
+	}
+	EventBus.emit_enemy_killed(death_payload)
+
+>>>>>>> Stashed changes
 	var death_effect = DEATH_EFFECT.instantiate()
-	get_tree().current_scene.add_child(death_effect)
-	death_effect.global_position = global_position
+	_add_room_owned_node(death_effect, global_position)
 
 	var drop = DROP.instantiate()
-	get_tree().current_scene.add_child(drop)
-	drop.global_position = global_position
-	drop.setup(infected)
+	_add_room_owned_node(drop, global_position)
+	drop.setup(infected, int(death_payload.get("physical_drop_bonus", 0)))
 
 	queue_free()
 
@@ -65,8 +79,7 @@ func spawn_enemy_on_death(
 
 func take_hit(other_hitbox: Hitbox) -> void:
 	var hit_effect = HIT_EFFECT.instantiate()
-	get_tree().current_scene.add_child(hit_effect)
-	hit_effect.global_position = center.global_position
+	_add_room_owned_node(hit_effect, center.global_position)
 	if not can_take_damage():
 		return
 
@@ -74,6 +87,7 @@ func take_hit(other_hitbox: Hitbox) -> void:
 		infect()
 		return
 
+<<<<<<< Updated upstream
 	stats.health -= other_hitbox.damage
 	on_hit(other_hitbox)
 
@@ -84,6 +98,11 @@ func infect() -> void:
 	infected = true
 	modulate = Color.GREEN
 	speed = stats.move_speed * INFECTION_MULTIPLIER
+=======
+	infection_state.is_infected = true
+	infected = infection_state.is_infected
+	speed *= INFECTION_MULTIPLIER
+>>>>>>> Stashed changes
 
 	on_infected()
 
@@ -106,8 +125,24 @@ func play_hit_animation() -> void:
 
 # HELPERS
 
+<<<<<<< Updated upstream
 func get_room():
 	return get_parent().get_parent()
+=======
+func get_room() -> Room:
+	var parent_node := get_parent()
+	if parent_node == null or parent_node.get_parent() == null:
+		return null
+	return parent_node.get_parent() as Room
+
+func _add_room_owned_node(node: Node2D, world_position: Vector2) -> void:
+	var room := get_room()
+	if room != null:
+		room.add_child(node)
+	else:
+		get_tree().current_scene.add_child(node)
+	node.global_position = world_position
+>>>>>>> Stashed changes
 
 func get_player() -> Player:
 	return get_tree().get_first_node_in_group("player")
@@ -292,6 +327,163 @@ func charge() -> void:
 	if is_hitting_wall():
 		charging = false
 
+<<<<<<< Updated upstream
+=======
+func _apply_behavior_statuses(direction: Vector2) -> Vector2:
+	var adjusted := direction
+	if _is_status_active("fear") or _is_status_active("charm"):
+		adjusted = adjusted * -1.0
+	if _is_status_active("confusion"):
+		var confusion_state: Dictionary = _status_states["confusion"]
+		var wobble := clampf(float(confusion_state.get("magnitude", 0.45)), 0.0, 1.0)
+		adjusted = adjusted.rotated(randf_range(-PI, PI) * wobble)
+	return adjusted
+
+func _on_status_runtime_tick() -> void:
+	if _status_states.is_empty():
+		return
+
+	var delta := _status_runtime_timer.wait_time
+	var changed := false
+	var expired_statuses: Array[String] = []
+	for status_id: String in _status_states.keys():
+		var state: Dictionary = _status_states[status_id]
+		state["remaining"] = float(state["remaining"]) - delta
+		state["tick_elapsed"] = float(state["tick_elapsed"]) + delta
+
+		if float(state["tick_interval"]) > 0.0:
+			while float(state["tick_elapsed"]) >= float(state["tick_interval"]):
+				state["tick_elapsed"] = float(state["tick_elapsed"]) - float(state["tick_interval"])
+				_apply_status_tick(status_id, state)
+
+		if float(state["remaining"]) <= 0.0:
+			expired_statuses.append(status_id)
+			changed = true
+
+	for status_id: String in expired_statuses:
+		_status_states.erase(status_id)
+
+	if changed:
+		_recalculate_status_visual()
+
+func _apply_status_payloads(payloads: Array[StatusPayload], source_luck: float = 0.0) -> void:
+	if payloads.is_empty():
+		return
+
+	var changed := false
+	for payload in payloads:
+		if payload == null:
+			continue
+		if payload.duration <= 0.0:
+			continue
+		if payload.status_id == "":
+			continue
+		var proc := clampf(payload.proc_chance, 0.0, 1.0)
+		if payload.proc_luck_to_full > 0.0:
+			proc = EventBus.evaluate_luck_proc(proc, source_luck, payload.proc_luck_to_full, payload.proc_max_chance)
+		if randf() > proc:
+			continue
+
+		if not _status_states.has(payload.status_id):
+			var created_state: Dictionary = {
+				"remaining": payload.duration,
+				"stacks": 1,
+				"max_stacks": payload.max_stacks,
+				"stack_rule": payload.stack_rule,
+				"magnitude": payload.magnitude,
+				"tick_interval": payload.tick_interval,
+				"tick_elapsed": 0.0,
+				"visual_tint": payload.visual_tint
+			}
+			_status_states[payload.status_id] = created_state
+			changed = true
+			continue
+
+		var state: Dictionary = _status_states[payload.status_id]
+
+		state["max_stacks"] = max(int(state["max_stacks"]), payload.max_stacks)
+		state["tick_interval"] = payload.tick_interval
+		state["visual_tint"] = payload.visual_tint
+
+		match payload.stack_rule:
+			"stack_duration":
+				state["remaining"] = float(state["remaining"]) + payload.duration
+				state["stacks"] = min(int(state["max_stacks"]), int(state["stacks"]) + 1)
+				state["magnitude"] = max(float(state["magnitude"]), payload.magnitude)
+			"replace_stronger":
+				if payload.magnitude >= float(state["magnitude"]):
+					state["magnitude"] = payload.magnitude
+					state["remaining"] = payload.duration
+				state["stacks"] = min(int(state["max_stacks"]), int(state["stacks"]) + 1)
+			_:
+				state["remaining"] = max(float(state["remaining"]), payload.duration)
+				state["stacks"] = min(int(state["max_stacks"]), int(state["stacks"]) + 1)
+				state["magnitude"] = max(float(state["magnitude"]), payload.magnitude)
+
+		changed = true
+
+	if changed:
+		_recalculate_status_visual()
+
+func _apply_status_tick(status_id: String, state: Dictionary) -> void:
+	if not can_take_damage():
+		return
+
+	var stacks = max(1, int(state["stacks"]))
+	var magnitude = max(0.0, float(state["magnitude"]))
+	var tick_interval = max(0.01, float(state["tick_interval"]))
+	var tick_damage := 0.0
+	match status_id:
+		"poison":
+			tick_damage = magnitude * float(stacks) * tick_interval
+		"burn":
+			tick_damage = magnitude * (1.0 + 0.25 * float(stacks - 1)) * tick_interval
+		"bleed":
+			tick_damage = magnitude * (1.0 + 0.2 * float(stacks - 1)) * tick_interval
+		"bait", "chained":
+			tick_damage = 0.0
+		_:
+			tick_damage = 0.0
+
+	if tick_damage > 0.0:
+		stats.health -= tick_damage
+
+func _get_effective_speed() -> float:
+	var effective = speed
+	if _status_states.has("freeze"):
+		var freeze_state: Dictionary = _status_states["freeze"]
+		effective *= clamp(float(freeze_state["magnitude"]), 0.0, 1.0)
+	if _status_states.has("slow"):
+		var slow_state: Dictionary = _status_states["slow"]
+		effective *= clamp(float(slow_state["magnitude"]), 0.0, 1.0)
+	if _status_states.has("chained"):
+		var chained_state: Dictionary = _status_states["chained"]
+		effective *= clamp(float(chained_state["magnitude"]), 0.0, 1.0)
+	return effective
+
+func is_baited() -> bool:
+	return _status_states.has("bait")
+
+func _is_status_active(status_id: String) -> bool:
+	return _status_states.has(status_id)
+
+func _recalculate_status_visual() -> void:
+	var tint := _get_enemy_state_visual_tint()
+	if infected:
+		tint = tint.lerp(Color(0.65, 1.0, 0.65, tint.a), 0.45)
+
+	for state_data: Dictionary in _status_states.values():
+		var visual_tint: Color = state_data["visual_tint"] as Color
+		tint.r = clamp((tint.r + visual_tint.r) * 0.5, 0.0, 1.0)
+		tint.g = clamp((tint.g + visual_tint.g) * 0.5, 0.0, 1.0)
+		tint.b = clamp((tint.b + visual_tint.b) * 0.5, 0.0, 1.0)
+
+	modulate = tint
+
+func _get_enemy_state_visual_tint() -> Color:
+	return Color.WHITE
+
+>>>>>>> Stashed changes
 func start_charge() -> void:
 	charging = true
 	charge_direction = get_direction_to_player().round()
@@ -304,17 +496,29 @@ func is_hitting_wall() -> bool:
 func spawn_enemy_bullet(
 	direction: Vector2,
 	bullet_scene: PackedScene,
-	color: Color
+	color: Color,
+	damage: float = 1.0,
+	projectile_speed: float = 150.0
 ) -> void:
 	var bullet = bullet_scene.instantiate()
 
 	bullet.enemy_shot = true
 	bullet.custom_color = color
+	bullet.set_meta("enemy_projectile", true)
 
-	bullet.global_position = global_position
 	bullet.direction = direction
+	bullet.set("DAMAGE", maxf(0.0, damage))
+	bullet.set("SPEED", maxf(1.0, projectile_speed))
+	var bullet_hitbox := bullet.get_node_or_null("Hitbox") as Hitbox
+	if bullet_hitbox != null:
+		bullet_hitbox.damage = maxf(0.0, damage)
 
-	get_tree().current_scene.add_child(bullet)
+	var room := get_room()
+	if room != null:
+		room.add_room_projectile(bullet, global_position)
+	else:
+		get_tree().current_scene.add_child(bullet)
+		bullet.global_position = global_position
 
 func get_bullet_scene() -> PackedScene:
 	return DEFAULT_ENEMY_BULLET

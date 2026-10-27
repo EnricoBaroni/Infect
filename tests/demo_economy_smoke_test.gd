@@ -1,0 +1,414 @@
+extends Node
+
+func _ready() -> void:
+	_run()
+
+func _run() -> void:
+	var player_scene := load("res://player/player.tscn") as PackedScene
+	var player := player_scene.instantiate() as Player
+	get_tree().root.add_child.call_deferred(player)
+	await get_tree().process_frame
+	assert(player.stats.max_health == 3.0 and player.stats.health == 3.0, "Player should start with three health.")
+	assert(Global.drops == 8, "Run should start with eight DNA.")
+	var starting_stats := player.stats.duplicate(true) as Stats
+	var adaptation_items: Array[ItemData] = []
+	for item_id in ["blood_clot", "roid_rage", "screw", "cat_o_nine_tails", "growth_hormones"]:
+		var adaptation := (load("res://items/data/%s.tres" % item_id) as ItemData).duplicate(true) as ItemData
+		adaptation_items.append(adaptation)
+		player.inventory.add_passive_item(adaptation)
+	assert(player.stats.damage > starting_stats.damage and player.stats.move_speed > starting_stats.move_speed and player.stats.fire_rate < starting_stats.fire_rate and player.stats.bullet_speed > starting_stats.bullet_speed, "All five adaptation effects should apply through stat recalculation.")
+	player.stat_evaluation.recalculate()
+	for adaptation in adaptation_items:
+		player.inventory.remove_passive_item(adaptation)
+	assert(is_equal_approx(player.stats.damage, starting_stats.damage) and is_equal_approx(player.stats.move_speed, starting_stats.move_speed) and is_equal_approx(player.stats.fire_rate, starting_stats.fire_rate) and is_equal_approx(player.stats.bullet_speed, starting_stats.bullet_speed), "Removing adaptations should restore base stats without accumulated modifiers.")
+	var initial_player_collision_mask := player.collision_mask
+	player.add_lord_of_the_pit()
+	assert(player.collision_mask == 5 and player.get_collision_mask_value(1) and player.get_collision_mask_value(3) and not player.get_collision_mask_value(7), "Lord of the Pit should ignore Bush/Grass but keep walls and enable enemy collision.")
+	player.remove_lord_of_the_pit()
+	assert(player.collision_mask == initial_player_collision_mask, "Removing Lord of the Pit should restore the original collision mask.")
+	var twenty_twenty_item := load("res://items/data/twenty_twenty.tres") as ItemData
+	player.inventory.add_passive_item(twenty_twenty_item)
+	var soy_milk := load("res://items/data/soy_milk.tres") as ItemData
+	player.inventory.add_passive_item(soy_milk)
+	var soy_damage := player.stats.damage
+	var soy_fire_rate := player.stats.fire_rate
+	assert(is_equal_approx(soy_damage, 0.16) and is_equal_approx(soy_fire_rate, 0.12), "Soy Milk should scale post-20/20 damage and base fire interval to 20%.")
+	player.stat_evaluation.recalculate()
+	assert(is_equal_approx(player.stats.damage, soy_damage) and is_equal_approx(player.stats.fire_rate, soy_fire_rate), "Repeated stat recalculation must not compound Soy Milk.")
+	var weapon_source := FileAccess.get_file_as_string("res://player/systems/weapon_system.gd")
+	assert(weapon_source.contains("attack_data.split_count = 3"), "Base attack should add three directions to its main projectile.")
+	var active_shop_template := FileAccess.get_file_as_string("res://world/templates/gacha_room_template.tscn")
+	assert(active_shop_template.contains("shop_stand.tscn") and not active_shop_template.contains("gachapon_machine.tscn"), "Active shop room should use the new stands and leave gachapon as legacy.")
+	var attack := AttackData.new()
+	assert(is_equal_approx(attack.infection_chance, 0.05), "Base infection chance should be five percent.")
+	assert(is_equal_approx(EventBus.evaluate_luck_proc(0.05, 0.0, 10.0, 0.5), 0.05), "Zero luck should preserve the base infection chance.")
+	assert(is_equal_approx(EventBus.evaluate_luck_proc(0.05, 10.0, 10.0, 0.5), 0.5), "Luck should improve infection chance up to its configured cap.")
+	attack.infection_shot = true
+	attack.damage = 2.0
+	var bullet := (load("res://attacks/bullet.tscn") as PackedScene).instantiate() as Area2D
+	bullet.call("setup_attack", attack)
+	var bullet_hitbox := bullet.get_node("Hitbox") as Hitbox
+	assert(bullet_hitbox.damage == 2.0 and bullet_hitbox.infection_power == 1, "Infected projectile must retain normal damage and also infect.")
+	assert(bullet.modulate == Color.GREEN, "Infected projectile should keep its distinct green color.")
+	bullet.free()
+	var mutated_attack := AttackData.new()
+	mutated_attack.split_count = 3
+	var mutated_stats := Stats.new()
+	mutated_stats.damage = 1.0
+	var twenty_twenty := load("res://items/data/twenty_twenty.tres") as ItemData
+	for effect in twenty_twenty.effects:
+		if effect is AttackEffectData:
+			effect.apply_to_attack_data(mutated_attack)
+		effect.apply_to_stats(mutated_stats)
+	assert(mutated_attack.split_count == 3 and mutated_attack.appended_shot_offsets.size() == 1 and is_equal_approx(mutated_stats.damage, 0.8), "20/20 should pair each of the four base paths at reduced damage.")
+	var projectile_system := player.get_node("ProjectileSystem") as ProjectileSystem
+	var paired_directions: Array = projectile_system.call("_build_full_attack_directions", mutated_attack)
+	assert(paired_directions.size() == 8, "20/20 should fire eight projectiles.")
+	for index in 4:
+		assert(paired_directions[index + 4].is_equal_approx(paired_directions[index].rotated(deg_to_rad(4.0))), "Each 20/20 partner should stay paired with its base path.")
+	var combined_attack := AttackData.new()
+	combined_attack.split_count = 3
+	for item_id in ["twenty_twenty", "crickets_body", "spoon_bender", "rubber_cement", "proptosis"]:
+		var item := load("res://items/data/%s.tres" % item_id) as ItemData
+		for effect in item.effects:
+			if effect is AttackEffectData:
+				effect.apply_to_attack_data(combined_attack)
+	assert(combined_attack.split_count == 3 and combined_attack.appended_shot_offsets.size() == 1 and combined_attack.fracture_on_hit_count == 4 and combined_attack.fracture_generations == 1, "Existing mutations should compose without changing the four-way base volley or creating recursive fracture.")
+	assert(combined_attack.homing_strength > 0.0 and combined_attack.bounce_count == 2 and combined_attack.proptosis_enabled, "Homing, bounce, and Proptosis modifiers should coexist.")
+	assert(combined_attack.fracture_on_hit_count == 4 and combined_attack.fracture_generations == 1, "Soy Milk's stat-only effect must not multiply Cricket's Body fragments or generations.")
+	var proptosis_bullet := (load("res://attacks/bullet.tscn") as PackedScene).instantiate() as Area2D
+	proptosis_bullet.call("setup_attack", combined_attack)
+	get_tree().current_scene.add_child(proptosis_bullet)
+	await get_tree().process_frame
+	var proptosis_hitbox := proptosis_bullet.get_node("Hitbox") as Hitbox
+	var proptosis_sprite := proptosis_bullet.get_node("AnimatedSprite2D") as AnimatedSprite2D
+	proptosis_bullet.set("distance_travelled", 0.0)
+	proptosis_bullet.call("_apply_proptosis_scaling")
+	assert(is_equal_approx(proptosis_hitbox.damage, 2.5), "Proptosis should start at its configured damage multiplier.")
+	proptosis_bullet.set("distance_travelled", 60.0)
+	proptosis_bullet.call("_apply_proptosis_scaling")
+	assert(is_equal_approx(proptosis_hitbox.damage, 1.425) and is_equal_approx(proptosis_sprite.scale.x, 1.275), "Proptosis damage and size should decay by distance.")
+	proptosis_bullet.call("_spawn_fracture_projectiles", Vector2.ZERO)
+	var combined_fragments := _find_projectiles(load("res://attacks/bullet.gd"))
+	var checked_combined_fragments := 0
+	for fragment in combined_fragments:
+		if fragment == proptosis_bullet:
+			continue
+		assert(fragment.get("homing_strength") > 0.0 and fragment.get("remaining_bounces") == 2, "Cricket fragments should inherit Spoon Bender homing and bounded Rubber Cement bounces.")
+		assert(fragment.get("fracture_generations") == 0 and is_equal_approx(fragment.get("proptosis_start_progress"), 0.5), "Fragments should inherit Proptosis progress and stop recursive fracture.")
+		checked_combined_fragments += 1
+	assert(checked_combined_fragments == 4, "Cricket's Body should emit exactly its configured four fragments in the combined attack.")
+	for fragment in combined_fragments:
+		if fragment != proptosis_bullet:
+			fragment.queue_free()
+	proptosis_bullet.free()
+	var infection_fragment_attack := AttackData.new()
+	infection_fragment_attack.infection_chance = 1.0
+	infection_fragment_attack.fracture_on_hit_count = 4
+	infection_fragment_attack.fracture_generations = 1
+	var infection_parent := (load("res://attacks/bullet.tscn") as PackedScene).instantiate() as Area2D
+	infection_parent.call("setup_attack", infection_fragment_attack)
+	get_tree().current_scene.add_child(infection_parent)
+	await get_tree().process_frame
+	var bullet_script := load("res://attacks/bullet.gd")
+	var bullets_before := _find_projectiles(bullet_script).size()
+	infection_parent.call("_spawn_fracture_projectiles", Vector2.ZERO)
+	var child_bullets := _find_projectiles(bullet_script)
+	assert(child_bullets.size() == bullets_before + 4, "Cricket's Body should spawn its configured single generation of four fragments.")
+	for child_bullet in child_bullets:
+		if child_bullet != infection_parent:
+			assert(child_bullet.get("infection_shot") and child_bullet.get("infection_roll_resolved"), "Fragments should inherit the original infection decision without rerolling.")
+	for child_bullet in child_bullets:
+		if child_bullet != infection_parent:
+			child_bullet.queue_free()
+	infection_parent.free()
+	var contagious_item := load("res://items/data/contagious_shot.tres") as ItemData
+	var contagious_attack := AttackData.new()
+	for effect in contagious_item.effects:
+		if effect is AttackEffectData:
+			effect.apply_to_attack_data(contagious_attack)
+	assert(contagious_attack.infection_pierce_count == 1, "Contagious Shot should extend an infection projectile through one extra target.")
+
+	var drop_scene := load("res://world/drop.tscn") as PackedScene
+	Global.drops = 8
+	player.stats.health = 2.0
+	var normal_drop := drop_scene.instantiate()
+	get_tree().root.add_child(normal_drop)
+	normal_drop.setup(false)
+	normal_drop._on_body_entered(player)
+	normal_drop._on_body_entered(player)
+	assert(player.stats.health == 3.0 and Global.drops == 8, "Normal drop should trade its only value for one health.")
+	normal_drop.free()
+	var full_health_normal_drop := drop_scene.instantiate()
+	get_tree().root.add_child(full_health_normal_drop)
+	full_health_normal_drop.setup(false)
+	full_health_normal_drop._on_body_entered(player)
+	assert(Global.drops == 9, "At full health, normal drop should grant one DNA.")
+	full_health_normal_drop.free()
+	Global.drops = 8
+
+	player.stats.health = 2.0
+	var infected_drop := drop_scene.instantiate()
+	get_tree().root.add_child(infected_drop)
+	infected_drop.setup(true)
+	infected_drop._on_body_entered(player)
+	assert(player.stats.health == 3.0 and Global.drops == 9, "Infected drop should heal one and convert its remaining value to DNA.")
+	infected_drop.free()
+
+	player.stats.health = 3.0
+	infected_drop = drop_scene.instantiate()
+	get_tree().root.add_child(infected_drop)
+	infected_drop.setup(true)
+	infected_drop._on_body_entered(player)
+	assert(Global.drops == 11, "At full health, infected drop should grant both DNA.")
+	infected_drop.free()
+
+	var stand_scene := load("res://world/shop_stand.tscn") as PackedScene
+	var stands: Array[ShopStand] = []
+	for category in 3:
+		var stand := stand_scene.instantiate() as ShopStand
+		stand.category = category
+		get_tree().root.add_child(stand)
+		stands.append(stand)
+		for item_id in stand.get_allowed_ids():
+			var pooled_item := load("res://items/data/%s.tres" % item_id) as ItemData
+			assert(pooled_item != null and not pooled_item.effects.is_empty() and not pooled_item.description.is_empty(), "Every allowlisted item must load with an effect and description: " + item_id)
+			for effect in pooled_item.effects:
+				assert(effect != null and effect.get_script() != null, "Every active item effect must be connected to a resource script: " + item_id)
+	assert(stands[0].get_allowed_ids() == ["blood_clot", "roid_rage", "screw", "cat_o_nine_tails", "growth_hormones"], "Adaptations pool must match the five demo items exactly.")
+	assert(stands[1].get_allowed_ids() == ["green_bounty", "patient_zero", "contagious_shot", "steam_sale", "lab_coupon"], "Economy/infection pool must match the five demo items exactly.")
+	assert(stands[2].get_allowed_ids() == ["crickets_body", "spoon_bender", "rubber_cement", "twenty_twenty", "soy_milk", "proptosis", "lord_of_the_pit"], "Attack mutation pool must match the seven demo items exactly.")
+	assert(stands[0].get_display_price() == 3, "Adaptations should start at 3 DNA.")
+	assert(stands[1].get_display_price() == 5, "Economy and infection should start at 5 DNA.")
+	assert(stands[2].get_display_price() == 8, "Attack mutations should start at 8 DNA.")
+	Global.drops = 2
+	assert(not stands[0].purchase(), "Insufficient DNA must block purchase.")
+	Global.drops = 20
+	assert(stands[0].purchase(), "Adaptations purchase should succeed with sufficient DNA.")
+	assert(Global.shop_prices == [4, 5, 8], "A purchase should increase only its own category price.")
+	Global.shop_offer_ids[1] = "green_bounty"
+	Global.shop_offer_ids[2] = "spoon_bender"
+	Global.drops = 100
+	assert(stands[1].purchase() and stands[2].purchase(), "Economy and attack stands should both sell their own offers.")
+	assert(Global.shop_prices == [4, 6, 9], "Purchases at the other stands should increment only their own prices.")
+	var dna_before_floor := Global.drops
+	Global.reset_shop_for_new_floor()
+	assert(Global.shop_prices == [3, 5, 8], "New floor should reset independent shop prices.")
+	assert(Global.drops == dna_before_floor, "New floor must preserve unspent DNA.")
+	var coupon := load("res://items/data/lab_coupon.tres") as ItemData
+	player.inventory.add_passive_item(coupon)
+	Global.reset_shop_for_new_floor()
+	assert(Global.lab_coupon_uses_remaining == 1 and stands[0].get_display_price() == 2, "Lab Coupon should discount one offer on the new floor.")
+	Global.shop_prices = [3, 5, 8]
+	Global.shop_price_multiplier = 0.5
+	Global.lab_coupon_uses_remaining = 1
+	assert(stands[0].get_display_price() == 1, "Steam Sale should be applied before a single Lab Coupon discount.")
+	Global.drops = 10
+	assert(stands[0].purchase() and Global.drops == 9 and Global.lab_coupon_uses_remaining == 0, "A combined discount should be charged once and consume one Lab Coupon use.")
+	assert(stands[0].get_display_price() == 2, "The next offer should use the raised base price and Steam Sale without reusing the coupon.")
+	Global.shop_price_multiplier = 1.0
+	Global.lab_coupon_uses_remaining = 0
+	var sale_runtime := ShopPriceMultiplierRuntime.new()
+	sale_runtime.configure(0.5, 0)
+	sale_runtime.activate()
+	Global.reset_run_state()
+	assert(Global.drops == 8 and Global.shop_prices == [3, 5, 8], "Run reset should restore initial DNA and prices.")
+	sale_runtime.deactivate()
+	assert(is_equal_approx(Global.shop_price_multiplier, 1.0), "Run reset should not let an old item runtime modify new-run shop prices.")
+	var floor_one := load("res://world/floor_configurations/floor_01.tres") as FloorConfiguration
+	var floor_two := load("res://world/floor_configurations/floor_02.tres") as FloorConfiguration
+	var floor_three := load("res://world/floor_configurations/floor_03.tres") as FloorConfiguration
+	var floor_four := load("res://world/floor_configurations/floor_04.tres") as FloorConfiguration
+	assert(floor_one.room_family_id == &"family_one" and floor_two.room_family_id == &"family_one" and floor_one.has_content(4) and floor_two.has_content(4), "Floors one and two should explicitly use the configured first family.")
+	assert(floor_one.boss_scene.resource_path == "res://enemies/rapper_enemy.tscn" and floor_two.boss_scene.resource_path == "res://enemies/charger_boss.tscn", "Floors one and two should explicitly register Rapper and Charger Boss.")
+	assert(floor_three.room_family_id == &"family_two" and floor_four.room_family_id == &"family_two" and floor_three.boss_scene.resource_path == "res://enemies/summoner_boss.tscn" and floor_four.boss_scene.resource_path == "res://enemies/artillery_boss.tscn" and not floor_three.has_content(4) and not floor_four.has_content(4), "Summoner and Artillery should be registered without unlocking floors that lack authored rooms.")
+	var charger_boss := floor_two.boss_scene.instantiate() as ChargerBoss
+	var summoner_boss := floor_three.boss_scene.instantiate() as SummonerBoss
+	var artillery_boss := floor_four.boss_scene.instantiate() as ArtilleryBoss
+	assert(charger_boss != null and summoner_boss != null and summoner_boss.max_simultaneous_minions == 3 and artillery_boss.get_pattern_directions(Vector2.RIGHT, false).size() == 3 and artillery_boss.get_pattern_directions(Vector2.RIGHT, true).size() == 3, "All new boss scenes should load with configured behavior and bounded attack patterns.")
+	assert(not artillery_boss.get_pattern_directions(Vector2.RIGHT, false)[0].is_equal_approx(artillery_boss.get_pattern_directions(Vector2.RIGHT, true)[0]), "Artillery's concentrated and spread attacks should use distinct directed fans.")
+	charger_boss.free()
+	summoner_boss.free()
+	artillery_boss.free()
+	var configured_boss_room := (load("res://world/templates/boss_room_template.tscn") as PackedScene).instantiate() as Room
+	get_tree().current_scene.add_child(configured_boss_room)
+	configured_boss_room.set_boss_scene(floor_two.boss_scene)
+	configured_boss_room.respawn_enemies()
+	await get_tree().process_frame
+	assert(configured_boss_room.enemies.get_child_count() == 1 and configured_boss_room.enemies.get_child(0) is ChargerBoss, "The floor's configured boss scene should replace the legacy room template's Rapper instance.")
+	configured_boss_room.activate()
+	var charger_runtime := configured_boss_room.enemies.get_child(0) as ChargerBoss
+	charger_runtime.set_physics_process(false)
+	charger_runtime.call("_enter_phase", ChargerBoss.Phase.TELEGRAPHING)
+	assert(charger_runtime.get_phase_name() == &"telegraphing" and charger_runtime.sprite_2d.modulate.r > charger_runtime.sprite_2d.modulate.b, "Charger Boss should visibly telegraph its charge.")
+	charger_runtime._physics_process(charger_runtime.telegraph_duration + 0.01)
+	assert(charger_runtime.get_phase_name() == &"charging", "Charger Boss should charge after the warning window.")
+	charger_runtime._physics_process(charger_runtime.charge_duration + 0.01)
+	assert(charger_runtime.get_phase_name() == &"recovering", "Charger Boss should enter a vulnerable recovery after each bounded charge.")
+	configured_boss_room.deactivate()
+	configured_boss_room.queue_free()
+	await get_tree().process_frame
+	var summon_test_room := (load("res://world/templates/combat_room_template_01.tscn") as PackedScene).instantiate() as Room
+	get_tree().current_scene.add_child(summon_test_room)
+	summon_test_room.activate()
+	var summoner_runtime := floor_three.boss_scene.instantiate() as SummonerBoss
+	summoner_runtime.position = summon_test_room.marker_2d.position
+	summon_test_room.enemies.add_child(summoner_runtime)
+	await get_tree().physics_frame
+	summoner_runtime.set_physics_process(false)
+	for _attempt in 5:
+		summoner_runtime.call("_try_summon_minion")
+		await get_tree().physics_frame
+	assert(summoner_runtime._minions.size() > 0 and summoner_runtime._minions.size() <= 3, "Summoner Boss should summon only at clear authored positions and respect its three-minion cap.")
+	summoner_runtime.spawn_enemy_bullet(Vector2.RIGHT, summoner_runtime.get_bullet_scene(), summoner_runtime.get_bullet_color(), summoner_runtime.projectile_damage, summoner_runtime.projectile_speed)
+	assert(_count_room_projectiles(summon_test_room) == 1, "Summoner Boss should use the existing room-owned projectile system for its aimed shot.")
+	summoner_runtime.die()
+	assert(not summoner_runtime.call("_try_summon_minion") and summoner_runtime._minions.is_empty(), "Summoner Boss must stop summoning and clear its minions on death.")
+	await get_tree().process_frame
+	assert(_count_room_projectiles(summon_test_room) == 0, "Summoner Boss death should clear its hostile projectiles.")
+	summon_test_room.deactivate()
+	summon_test_room.queue_free()
+	await get_tree().process_frame
+	var artillery_test_room := (load("res://world/templates/combat_room_template_01.tscn") as PackedScene).instantiate() as Room
+	get_tree().current_scene.add_child(artillery_test_room)
+	artillery_test_room.activate()
+	var artillery_runtime := floor_four.boss_scene.instantiate() as ArtilleryBoss
+	artillery_runtime.position = artillery_test_room.marker_2d.position
+	artillery_test_room.enemies.add_child(artillery_runtime)
+	await get_tree().physics_frame
+	artillery_runtime.set_physics_process(false)
+	artillery_runtime.call("_fire_attack_pattern", player)
+	var artillery_projectile_count := _count_room_projectiles(artillery_test_room)
+	assert(artillery_projectile_count == 3, "Artillery Boss should fire one bounded three-shot aimed fan per attack.")
+	artillery_runtime.call("_fire_attack_pattern", player)
+	assert(_count_room_projectiles(artillery_test_room) == 6, "Alternating artillery patterns should remain limited to three projectiles each.")
+	artillery_runtime.die()
+	await get_tree().process_frame
+	assert(_count_room_projectiles(artillery_test_room) == 0, "Artillery Boss death should clear its hostile projectiles before the room transition.")
+	artillery_test_room.deactivate()
+	artillery_test_room.queue_free()
+	await get_tree().process_frame
+	var dungeon := (load("res://world/world_dungeon_random.tscn") as PackedScene).instantiate() as WorldDungeonRandom
+	assert(dungeon.floor_configurations.size() == 4, "The active dungeon should register all four floor slots.")
+	var roster := dungeon._discover_enemy_roster()
+	var roster_paths: Array[String] = []
+	for enemy_scene in roster:
+		roster_paths.append(enemy_scene.resource_path.get_file())
+		var enemy_body := enemy_scene.instantiate() as CharacterBody2D
+		assert(enemy_body != null and enemy_body.get_collision_mask_value(1) and enemy_body.get_collision_mask_value(3) and enemy_body.get_collision_mask_value(7), "Selected enemy collision mask invalid for %s: %d" % [enemy_scene.resource_path, enemy_body.collision_mask if enemy_body else 0])
+		enemy_body.free()
+	assert(roster_paths == ["bat_enemy.tscn", "bully_enemy.tscn", "globin_enemy.tscn", "host_enemy.tscn", "nerd_enemy.tscn", "pooter_enemy.tscn", "rapper_enemy.tscn"], "The normal demo roster should be an explicit list of complete existing enemy scenes.")
+	assert(not roster_paths.has("hopper_enemy.tscn") and load("res://enemies/hopper_enemy.tscn") is PackedScene, "Incomplete Hopper behavior should be excluded without deleting its scene.")
+	Global.floor_number = 2
+	Global.drops = 17
+	assert(not dungeon.advance_to_next_floor() and Global.floor_number == 2 and Global.drops == 17, "A floor without content must not advance or reset the retained DNA balance.")
+	dungeon.free()
+	var infection_test_enemy := (load("res://enemies/bat_enemy.tscn") as PackedScene).instantiate() as EnemyBase
+	get_tree().root.add_child(infection_test_enemy)
+	await get_tree().process_frame
+	var uninfected_speed := infection_test_enemy.speed
+	var uninfected_health := infection_test_enemy.stats.health
+	infection_test_enemy.infect()
+	var infected_speed := infection_test_enemy.speed
+	infection_test_enemy.infect()
+	assert(infection_test_enemy.infected and is_equal_approx(infected_speed, uninfected_speed * 1.5) and is_equal_approx(infection_test_enemy.speed, infected_speed), "Infection should increase effective speed once without compounding on repeated calls.")
+	assert(is_equal_approx(infection_test_enemy.stats.health, uninfected_health) and infection_test_enemy.modulate.g > infection_test_enemy.modulate.r, "Infection should preserve health and apply visible green feedback.")
+	infection_test_enemy.free()
+	var host_enemy := (load("res://enemies/host_enemy.tscn") as PackedScene).instantiate() as EnemyBase
+	get_tree().root.add_child(host_enemy)
+	await get_tree().process_frame
+	host_enemy.infect()
+	host_enemy.call("toggle_state")
+	assert(host_enemy.infected and host_enemy.modulate.g > 0.1, "Host state changes should retain a visible infection tint.")
+	host_enemy.free()
+	var spawn_test_rooms: Array[Room] = []
+	var spawn_shape := CircleShape2D.new()
+	spawn_shape.radius = 7.0
+	for template_index in 5:
+		var template_path := "res://world/templates/combat_room_template_%02d.tscn" % (template_index + 1)
+		var spawn_test_room := (load(template_path) as PackedScene).instantiate() as Room
+		spawn_test_room.position = Vector2(template_index * 400, 0)
+		get_tree().root.add_child(spawn_test_room)
+		await get_tree().physics_frame
+		assert(spawn_test_room.get_spawn_point_positions().size() == 5, "Only the five Marker2D nodes, not Bush/Grass obstacles, should be enemy spawn points: " + template_path)
+		for spawn_position in spawn_test_room.get_spawn_point_positions():
+			var spawn_query := PhysicsShapeQueryParameters2D.new()
+			spawn_query.shape = spawn_shape
+			spawn_query.transform = Transform2D(0.0, spawn_test_room.to_global(spawn_position))
+			spawn_query.collision_mask = 69
+			spawn_query.collide_with_bodies = true
+			assert(spawn_test_room.get_world_2d().direct_space_state.intersect_shape(spawn_query, 8).is_empty(), "Enemy spawn markers should not overlap walls or Bush/Grass obstacles: " + template_path)
+		spawn_test_rooms.append(spawn_test_room)
+	var collision_test_room := spawn_test_rooms[1]
+	collision_test_room.reparent(get_tree().current_scene, true)
+	collision_test_room.activate()
+	var killed_enemy := (load("res://enemies/bat_enemy.tscn") as PackedScene).instantiate() as EnemyBase
+	killed_enemy.position = Vector2.ZERO
+	collision_test_room.get_node("Enemies").add_child(killed_enemy)
+	var room_projectile := (load("res://attacks/bullet.tscn") as PackedScene).instantiate() as Area2D
+	room_projectile.call("setup_attack", AttackData.new())
+	collision_test_room.add_room_projectile(room_projectile, Vector2(176, 108))
+	var second_room := (load("res://world/templates/combat_room_template_01.tscn") as PackedScene).instantiate() as Room
+	second_room.position = collision_test_room.position + Vector2(1.0, 0.0)
+	get_tree().current_scene.add_child(second_room)
+	second_room.activate()
+	var second_room_enemy := (load("res://enemies/bat_enemy.tscn") as PackedScene).instantiate() as EnemyBase
+	second_room.get_node("Enemies").add_child(second_room_enemy)
+	var same_room_target := (load("res://enemies/bat_enemy.tscn") as PackedScene).instantiate() as EnemyBase
+	same_room_target.position = Vector2(45.0, 0.0)
+	collision_test_room.get_node("Enemies").add_child(same_room_target)
+	await get_tree().process_frame
+	var patient_zero_runtime := PatientZeroRuntime.new()
+	patient_zero_runtime.configure(player, 120.0, 1.0, 0.0, 1.0)
+	patient_zero_runtime.activate()
+	var second_room_health := second_room_enemy.stats.health
+	room_projectile.call("_on_hitbox_area_entered", second_room_enemy.get_node("Hurtbox"))
+	assert(is_equal_approx(second_room_enemy.stats.health, second_room_health), "A projectile must not damage an enemy owned by another room.")
+	killed_enemy.infect()
+	killed_enemy.die()
+	var physical_drop_count := 0
+	var room_drop: Area2D = null
+	for room_child in collision_test_room.get_children():
+		if room_child.scene_file_path == "res://world/drop.tscn":
+			physical_drop_count += 1
+			room_drop = room_child as Area2D
+	assert(physical_drop_count == 1 and room_drop != null and int(room_drop.get("drop_value")) == 5, "Green Bounty should add its reward to the single infected physical drop. count=%d value=%s" % [physical_drop_count, str(room_drop.get("drop_value") if room_drop != null else -1)])
+	assert(same_room_target.infected and not second_room_enemy.infected, "Patient Zero should select only an eligible uninfected target in the source room, even when another-room enemy is closer.")
+	patient_zero_runtime.call("_on_enemy_killed", {"infected": true, "position": killed_enemy.global_position, "room": collision_test_room})
+	assert(same_room_target.infected and not second_room_enemy.infected, "Repeated infection propagation should not infect the same enemy twice or cross room boundaries.")
+	var dna_before_bounty_pickup := Global.drops
+	player.stats.health = player.stats.max_health - 1.0
+	room_drop._on_body_entered(player)
+	assert(player.stats.health == player.stats.max_health and Global.drops == dna_before_bounty_pickup + 4, "Green Bounty pickup value should heal first and convert the remainder to DNA.")
+	patient_zero_runtime.deactivate()
+	room_projectile.set("MAX_LIFETIME", 0.05)
+	room_projectile.call("_physics_process", 0.06)
+	assert(room_projectile.is_queued_for_deletion(), "A projectile with no travel direction should still expire by lifetime.")
+	collision_test_room.deactivate()
+	assert(room_projectile.is_queued_for_deletion(), "Leaving a room should clear projectiles owned by that room.")
+	assert(room_drop.get_parent() == collision_test_room, "Drops should remain owned by their room and be freed with its lifecycle.")
+	for spawn_test_room in spawn_test_rooms:
+		spawn_test_room.queue_free()
+	second_room.queue_free()
+	await get_tree().process_frame
+	for stand in stands:
+		stand.free()
+	player.hurt_audio_stream_player.stop()
+	player.free()
+
+	print("demo_economy_smoke_test: PASS")
+	get_tree().quit(0)
+
+func _find_projectiles(bullet_script: Script) -> Array[Node]:
+	var projectiles: Array[Node] = []
+	for node in get_tree().current_scene.find_children("*", "Area2D", true, false):
+		if node.get_script() == bullet_script:
+			projectiles.append(node)
+	return projectiles
+
+func _count_room_projectiles(room: Room) -> int:
+	var count := 0
+	for projectile in get_tree().get_nodes_in_group("room_projectiles"):
+		if projectile != null and is_instance_valid(projectile) and int(projectile.get_meta("room_instance_id", -1)) == room.get_instance_id():
+			count += 1
+	return count

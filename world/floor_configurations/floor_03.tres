@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="FloorConfiguration" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://world/floor_configuration.gd" id="1"]
+[ext_resource type="PackedScene" path="res://enemies/summoner_boss.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+floor_number = 3
+room_family_id = &"family_two"
+boss_scene = ExtResource("2")

@@ -1,0 +1,24 @@
+[gd_scene format=3 uid="uid://d1xj3p0q5h8mx"]
+
+[ext_resource type="PackedScene" uid="uid://dn38e2lj6t1iv" path="res://world/room.tscn" id="1_xq7a8"]
+[ext_resource type="PackedScene" path="res://world/shop_stand.tscn" id="3_shop"]
+[ext_resource type="PackedScene" uid="uid://bf7b40xa60a6f" path="res://world/difficulty_machine.tscn" id="4_r2v6w"]
+
+[node name="GachaRoomTemplate" unique_id=1706768973 instance=ExtResource("1_xq7a8")]
+combat_room = false
+room_type = 0
+
+[node name="AdaptationsStand" parent="." index="9" instance=ExtResource("3_shop")]
+position = Vector2(64, 72)
+category = 0
+
+[node name="EconomyInfectionStand" parent="." index="10" instance=ExtResource("3_shop")]
+position = Vector2(176, 56)
+category = 1
+
+[node name="AttackMutationsStand" parent="." index="11" instance=ExtResource("3_shop")]
+position = Vector2(288, 72)
+category = 2
+
+[node name="DifficultyMachine" parent="." index="12" unique_id=827175690 instance=ExtResource("4_r2v6w")]
+position = Vector2(160, 128)
