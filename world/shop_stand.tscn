@@ -19,12 +19,23 @@ vframes = 8
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("RectangleShape2D")
 
-[node name="OfferLabel" type="Label" parent="."]
-offset_left = -80.0
-offset_top = 30.0
-offset_right = 80.0
-offset_bottom = 104.0
-theme_override_font_sizes/font_size = 8
+[node name="OfferLayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="OfferPanel" type="PanelContainer" parent="OfferLayer"]
+visible = false
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = 88.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="OfferLabel" type="Label" parent="OfferLayer/OfferPanel"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 9
 autowrap_mode = 2
 horizontal_alignment = 1
 vertical_alignment = 1

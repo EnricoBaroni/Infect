@@ -8,6 +8,8 @@ func _ready() -> void:
 	hurtbox.hurt.connect(_on_hurt)
 
 func _on_hurt(other_hitbox: Hitbox) -> void:
+	if other_hitbox == null or other_hitbox.source_faction != "player":
+		return
 	var grass_effect_instance = GRASS_EFFECT.instantiate()
 	var room := get_parent().get_parent() as Room
 	if room != null:

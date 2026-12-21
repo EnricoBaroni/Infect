@@ -10,6 +10,23 @@ func _run() -> void:
 	await get_tree().process_frame
 	assert(player.stats.max_health == 3.0 and player.stats.health == 3.0, "Player should start with three health.")
 	assert(Global.drops == 8, "Run should start with eight DNA.")
+	var stats_ui := (load("res://ui/stats_ui.tscn") as PackedScene).instantiate()
+	get_tree().root.add_child(stats_ui)
+	await get_tree().process_frame
+	var full_hearts := stats_ui.get_node("FullHearts") as TextureRect
+	assert(is_equal_approx(full_hearts.size.x, 45.0), "HUD should bind the live player and show three starting health.")
+	player.stats.health = 2.0
+	assert(is_equal_approx(full_hearts.size.x, 30.0), "HUD hearts should update when player health decreases.")
+	player.stats.health = 3.0
+	assert(is_equal_approx(full_hearts.size.x, 45.0), "HUD hearts should update when player is healed.")
+	player.remove_from_group("player")
+	var replacement_player := player_scene.instantiate() as Player
+	get_tree().root.add_child(replacement_player)
+	await get_tree().process_frame
+	assert(stats_ui.get("_bound_player") == replacement_player and stats_ui.get("player_stats") == replacement_player.stats, "HUD should rebind to a replacement player instance.")
+	replacement_player.free()
+	player.add_to_group("player")
+	stats_ui.call("_bind_player", player)
 	var starting_stats := player.stats.duplicate(true) as Stats
 	var adaptation_items: Array[ItemData] = []
 	for item_id in ["blood_clot", "roid_rage", "screw", "cat_o_nine_tails", "growth_hormones"]:
@@ -17,10 +34,18 @@ func _run() -> void:
 		adaptation_items.append(adaptation)
 		player.inventory.add_passive_item(adaptation)
 	assert(player.stats.damage > starting_stats.damage and player.stats.move_speed > starting_stats.move_speed and player.stats.fire_rate < starting_stats.fire_rate and player.stats.bullet_speed > starting_stats.bullet_speed, "All five adaptation effects should apply through stat recalculation.")
+	var stat_change_popup := stats_ui.get_node("StatChangePopup") as Control
+	assert(stat_change_popup.visible and not stat_change_popup.get_children().is_empty(), "A stat-changing item should show a temporary HUD delta popup.")
+	var positive_stat_label := stat_change_popup.get_child(0) as Label
+	assert(positive_stat_label.text.contains("+") and positive_stat_label.position.x > stats_ui.get_node("DamageLabel").position.x and positive_stat_label.get_theme_color("font_color").g > positive_stat_label.get_theme_color("font_color").r, "Positive stat deltas should appear beside the matching stat in green.")
 	player.stat_evaluation.recalculate()
 	for adaptation in adaptation_items:
 		player.inventory.remove_passive_item(adaptation)
 	assert(is_equal_approx(player.stats.damage, starting_stats.damage) and is_equal_approx(player.stats.move_speed, starting_stats.move_speed) and is_equal_approx(player.stats.fire_rate, starting_stats.fire_rate) and is_equal_approx(player.stats.bullet_speed, starting_stats.bullet_speed), "Removing adaptations should restore base stats without accumulated modifiers.")
+	var negative_stat_label := stat_change_popup.get_child(0) as Label
+	assert(negative_stat_label.text.contains("-") and negative_stat_label.position.x > stats_ui.get_node("DamageLabel").position.x and negative_stat_label.get_theme_color("font_color").r > negative_stat_label.get_theme_color("font_color").g, "Negative stat deltas should appear beside the matching stat in red.")
+	stats_ui.queue_free()
+	await get_tree().process_frame
 	var initial_player_collision_mask := player.collision_mask
 	player.add_lord_of_the_pit()
 	assert(player.collision_mask == 5 and player.get_collision_mask_value(1) and player.get_collision_mask_value(3) and not player.get_collision_mask_value(7), "Lord of the Pit should ignore Bush/Grass but keep walls and enable enemy collision.")
@@ -39,7 +64,11 @@ func _run() -> void:
 	assert(weapon_source.contains("attack_data.split_count = 3"), "Base attack should add three directions to its main projectile.")
 	var active_shop_template := FileAccess.get_file_as_string("res://world/templates/gacha_room_template.tscn")
 	assert(active_shop_template.contains("shop_stand.tscn") and not active_shop_template.contains("gachapon_machine.tscn"), "Active shop room should use the new stands and leave gachapon as legacy.")
+	var projectile_system := player.get_node("ProjectileSystem") as ProjectileSystem
 	var attack := AttackData.new()
+	attack.split_count = 3
+	var base_directions: Array = projectile_system.call("_build_full_attack_directions", attack)
+	assert(base_directions.size() == 4, "A normal firing action should create exactly four base projectile directions.")
 	assert(is_equal_approx(attack.infection_chance, 0.05), "Base infection chance should be five percent.")
 	assert(is_equal_approx(EventBus.evaluate_luck_proc(0.05, 0.0, 10.0, 0.5), 0.05), "Zero luck should preserve the base infection chance.")
 	assert(is_equal_approx(EventBus.evaluate_luck_proc(0.05, 10.0, 10.0, 0.5), 0.5), "Luck should improve infection chance up to its configured cap.")
@@ -61,9 +90,11 @@ func _run() -> void:
 			effect.apply_to_attack_data(mutated_attack)
 		effect.apply_to_stats(mutated_stats)
 	assert(mutated_attack.split_count == 3 and mutated_attack.appended_shot_offsets.size() == 1 and is_equal_approx(mutated_stats.damage, 0.8), "20/20 should pair each of the four base paths at reduced damage.")
-	var projectile_system := player.get_node("ProjectileSystem") as ProjectileSystem
+	for effect in twenty_twenty.effects:
+		if effect is AttackEffectData:
+			effect.apply_to_attack_data(mutated_attack)
 	var paired_directions: Array = projectile_system.call("_build_full_attack_directions", mutated_attack)
-	assert(paired_directions.size() == 8, "20/20 should fire eight projectiles.")
+	assert(mutated_attack.appended_shot_offsets.size() == 1 and paired_directions.size() == 8, "20/20 should add exactly one partner to each base path, even if its effect is evaluated twice.")
 	for index in 4:
 		assert(paired_directions[index + 4].is_equal_approx(paired_directions[index].rotated(deg_to_rad(4.0))), "Each 20/20 partner should stay paired with its base path.")
 	var combined_attack := AttackData.new()
@@ -221,7 +252,7 @@ func _run() -> void:
 	var floor_four := load("res://world/floor_configurations/floor_04.tres") as FloorConfiguration
 	assert(floor_one.room_family_id == &"family_one" and floor_two.room_family_id == &"family_one" and floor_one.has_content(4) and floor_two.has_content(4), "Floors one and two should explicitly use the configured first family.")
 	assert(floor_one.boss_scene.resource_path == "res://enemies/rapper_enemy.tscn" and floor_two.boss_scene.resource_path == "res://enemies/charger_boss.tscn", "Floors one and two should explicitly register Rapper and Charger Boss.")
-	assert(floor_three.room_family_id == &"family_two" and floor_four.room_family_id == &"family_two" and floor_three.boss_scene.resource_path == "res://enemies/summoner_boss.tscn" and floor_four.boss_scene.resource_path == "res://enemies/artillery_boss.tscn" and not floor_three.has_content(4) and not floor_four.has_content(4), "Summoner and Artillery should be registered without unlocking floors that lack authored rooms.")
+	assert(floor_three.room_family_id == &"family_one" and floor_four.room_family_id == &"family_one" and floor_three.boss_scene.resource_path == "res://enemies/summoner_boss.tscn" and floor_four.boss_scene.resource_path == "res://enemies/artillery_boss.tscn" and floor_three.has_content(4) and floor_four.has_content(4), "Floors three and four should reuse the configured room templates while keeping their selected bosses.")
 	var charger_boss := floor_two.boss_scene.instantiate() as ChargerBoss
 	var summoner_boss := floor_three.boss_scene.instantiate() as SummonerBoss
 	var artillery_boss := floor_four.boss_scene.instantiate() as ArtilleryBoss
@@ -301,8 +332,19 @@ func _run() -> void:
 	assert(not roster_paths.has("hopper_enemy.tscn") and load("res://enemies/hopper_enemy.tscn") is PackedScene, "Incomplete Hopper behavior should be excluded without deleting its scene.")
 	Global.floor_number = 2
 	Global.drops = 17
-	assert(not dungeon.advance_to_next_floor() and Global.floor_number == 2 and Global.drops == 17, "A floor without content must not advance or reset the retained DNA balance.")
-	dungeon.free()
+	get_tree().current_scene.add_child(dungeon)
+	await get_tree().process_frame
+	assert(dungeon.advance_to_next_floor() and Global.floor_number == 3 and Global.drops == 17, "Floor two should advance to the now-configured floor three without spending DNA.")
+	await get_tree().process_frame
+	assert(dungeon._generated_rooms.size() == 6 and dungeon._generated_rooms.back().enemies.get_child(0).scene_file_path == "res://enemies/summoner_boss.tscn", "Floor three should generate four combat rooms and its configured Summoner boss.")
+	assert(dungeon.advance_to_next_floor() and Global.floor_number == 4 and Global.drops == 17, "Floor three should advance to floor four while retaining DNA.")
+	await get_tree().process_frame
+	assert(dungeon._generated_rooms.size() == 6 and dungeon._generated_rooms.back().enemies.get_child(0).scene_file_path == "res://enemies/artillery_boss.tscn", "Floor four should generate four combat rooms and its configured Artillery boss.")
+	assert(not dungeon.advance_to_next_floor() and Global.floor_number == 4 and Global.drops == 17, "Advancing beyond the configured fourth floor should remain blocked without resetting DNA.")
+	dungeon.queue_free()
+	await get_tree().process_frame
+	Global.floor_number = 2
+	Global.difficulty_level = 2
 	var infection_test_enemy := (load("res://enemies/bat_enemy.tscn") as PackedScene).instantiate() as EnemyBase
 	get_tree().root.add_child(infection_test_enemy)
 	await get_tree().process_frame
@@ -342,6 +384,63 @@ func _run() -> void:
 	var collision_test_room := spawn_test_rooms[1]
 	collision_test_room.reparent(get_tree().current_scene, true)
 	collision_test_room.activate()
+	var grass := (load("res://world/grass.tscn") as PackedScene).instantiate()
+	get_tree().current_scene.add_child(grass)
+	await get_tree().physics_frame
+	var grass_blocker := grass.get_node("Blocker") as StaticBody2D
+	var grass_hurtbox := grass.get_node("Hurtbox") as Hurtbox
+	var enemy_tear_scene := load("res://attacks/bullet.tscn") as PackedScene
+	var enemy_tear := enemy_tear_scene.instantiate() as Area2D
+	enemy_tear.set("enemy_shot", true)
+	assert(grass_blocker.collision_layer == 64 and (enemy_tear.collision_mask & 64) != 0, "Grass should be a physical obstacle included in enemy tear collision masks.")
+	var enemy_grass_hit := Hitbox.new()
+	enemy_grass_hit.source_faction = "enemy"
+	grass.call("_on_hurt", enemy_grass_hit)
+	assert(not grass.is_queued_for_deletion(), "Enemy hits must not destroy grass.")
+	var player_grass_hit := Hitbox.new()
+	player_grass_hit.source_faction = "player"
+	grass.call("_on_hurt", player_grass_hit)
+	assert(grass.is_queued_for_deletion(), "Player hits should destroy grass.")
+	grass.queue_free()
+	enemy_tear.free()
+	enemy_grass_hit.free()
+	player_grass_hit.free()
+	var death_test_room := (load("res://world/templates/combat_room_template_01.tscn") as PackedScene).instantiate() as Room
+	death_test_room.position = Vector2(700.0, -350.0)
+	get_tree().current_scene.add_child(death_test_room)
+	await get_tree().process_frame
+	death_test_room.activate()
+	var globin_death_test := (load("res://enemies/globin_enemy.tscn") as PackedScene).instantiate() as EnemyBase
+	death_test_room.get_node("Enemies").add_child(globin_death_test)
+	var bat_death_test := (load("res://enemies/bat_enemy.tscn") as PackedScene).instantiate() as EnemyBase
+	death_test_room.get_node("Enemies").add_child(bat_death_test)
+	await get_tree().process_frame
+	var lethal_player_hit := Hitbox.new()
+	lethal_player_hit.damage = 10.0
+	lethal_player_hit.source_faction = "player"
+	lethal_player_hit.source_is_projectile = true
+	var globin_world_position := globin_death_test.global_position
+	globin_death_test.hurtbox.hurt.emit(lethal_player_hit)
+	bat_death_test.hurtbox.hurt.emit(lethal_player_hit)
+	await get_tree().process_frame
+	var death_test_drops := 0
+	for child in death_test_room.get_children():
+		if child.scene_file_path == "res://world/drop.tscn":
+			death_test_drops += 1
+	assert(death_test_drops == 2, "Globin and Bat deaths should each produce their mandatory pickup without null instances.")
+	assert(death_test_room.enemies.get_child_count() == 1 and death_test_room.enemies.get_child(0).scene_file_path == "res://enemies/nerd_enemy.tscn", "The black Globin intentionally transforms into a Nerd on death, so the room correctly remains uncleared.")
+	var transformed_nerd := death_test_room.enemies.get_child(0) as EnemyBase
+	assert(transformed_nerd.global_position.is_equal_approx(globin_world_position), "Globin's transformed Nerd should stay at the Globin's world position in an offset room.")
+	transformed_nerd.hurtbox.hurt.emit(lethal_player_hit)
+	await get_tree().process_frame
+	death_test_room.call("_process", 0.0)
+	assert(death_test_room._room_cleared_emitted, "The room should recognize the transformed Nerd's death immediately, before queue_free flushes.")
+	await get_tree().process_frame
+	assert(death_test_room.enemies.get_child_count() == 0, "The defeated transformed Nerd should leave the room tree after its death frame.")
+	await get_tree().create_timer(0.8).timeout
+	lethal_player_hit.free()
+	death_test_room.queue_free()
+	await get_tree().process_frame
 	var killed_enemy := (load("res://enemies/bat_enemy.tscn") as PackedScene).instantiate() as EnemyBase
 	killed_enemy.position = Vector2.ZERO
 	collision_test_room.get_node("Enemies").add_child(killed_enemy)
@@ -387,6 +486,60 @@ func _run() -> void:
 	collision_test_room.deactivate()
 	assert(room_projectile.is_queued_for_deletion(), "Leaving a room should clear projectiles owned by that room.")
 	assert(room_drop.get_parent() == collision_test_room, "Drops should remain owned by their room and be freed with its lifecycle.")
+	second_room.deactivate()
+	var lifecycle_room_a := (load("res://world/templates/combat_room_template_01.tscn") as PackedScene).instantiate() as Room
+	var lifecycle_room_b := (load("res://world/templates/combat_room_template_01.tscn") as PackedScene).instantiate() as Room
+	get_tree().current_scene.add_child(lifecycle_room_a)
+	get_tree().current_scene.add_child(lifecycle_room_b)
+	await get_tree().process_frame
+	lifecycle_room_a.activate()
+	assert(Room.find_active_room(get_tree().current_scene) == lifecycle_room_a, "Active room lookup should use the current scene's registered rooms.")
+	var remote_attack := AttackData.new()
+	remote_attack.weapon_type = "remote_orb"
+	remote_attack.direction = Vector2.RIGHT
+	projectile_system.spawn_projectile(remote_attack, player.BULLET, lifecycle_room_a.marker_2d.global_position)
+	var original_remote := _find_room_child_by_script(lifecycle_room_a, "res://attacks/remote_orb.gd")
+	assert(original_remote != null and _count_room_children_by_script(lifecycle_room_a, "res://attacks/remote_orb.gd") == 1, "RemoteOrb should be created in the active owning room.")
+	projectile_system.spawn_projectile(remote_attack, player.BULLET, lifecycle_room_a.marker_2d.global_position)
+	assert(_find_room_child_by_script(lifecycle_room_a, "res://attacks/remote_orb.gd") == original_remote, "RemoteOrb should be reused while it remains in the same active room.")
+	var blade_attack := AttackData.new()
+	blade_attack.weapon_type = "returning_blade"
+	blade_attack.direction = Vector2.RIGHT
+	projectile_system.spawn_projectile(blade_attack, player.BULLET, lifecycle_room_a.marker_2d.global_position)
+	var room_blade := _find_room_child_by_script(lifecycle_room_a, "res://attacks/returning_blade.gd")
+	assert(room_blade != null, "ReturningBlade should be owned by the active room.")
+	lifecycle_room_a.deactivate()
+	assert(is_instance_valid(original_remote) and original_remote.is_queued_for_deletion(), "Room transition should queue the old RemoteOrb for deletion immediately.")
+	assert(is_instance_valid(room_blade) and room_blade.is_queued_for_deletion(), "Room transition should queue ReturningBlade before it can follow the player into another room.")
+	lifecycle_room_b.activate()
+	projectile_system.spawn_projectile(remote_attack, player.BULLET, lifecycle_room_b.marker_2d.global_position)
+	var replacement_remote := _find_room_child_by_script(lifecycle_room_b, "res://attacks/remote_orb.gd")
+	assert(replacement_remote != null and replacement_remote != original_remote and _count_room_children_by_script(lifecycle_room_b, "res://attacks/remote_orb.gd") == 1, "A new room should create its own RemoteOrb even while the old orb awaits deletion.")
+	var beam_room_enemy := (load("res://enemies/globin_enemy.tscn") as PackedScene).instantiate() as EnemyBase
+	var other_room_enemy := (load("res://enemies/bat_enemy.tscn") as PackedScene).instantiate() as EnemyBase
+	lifecycle_room_b.enemies.add_child(beam_room_enemy)
+	lifecycle_room_a.enemies.add_child(other_room_enemy)
+	await get_tree().process_frame
+	var beam_attack := AttackData.new()
+	beam_attack.weapon_type = "segmented_beam"
+	beam_attack.direction = Vector2.RIGHT
+	beam_attack.beam_segment_count = 1
+	beam_attack.beam_segment_duration = 0.05
+	projectile_system.spawn_projectile(beam_attack, player.BULLET, lifecycle_room_b.marker_2d.global_position)
+	var beam_segment := _find_room_child_by_script(lifecycle_room_b, "res://attacks/beam_segment.gd")
+	assert(beam_segment != null, "Segmented beam should add its configured segment to the room.")
+	var beam_candidates: Array = beam_segment.call("_get_enemy_candidates", get_tree().current_scene)
+	assert(beam_candidates.has(beam_room_enemy) and not beam_candidates.has(other_room_enemy), "Beam explosion candidates should be limited to enemies in the owning room.")
+	beam_room_enemy.queue_free()
+	other_room_enemy.queue_free()
+	await get_tree().process_frame
+	await get_tree().create_timer(0.12).timeout
+	assert(not is_instance_valid(beam_segment) or beam_segment.is_queued_for_deletion(), "BeamSegment should expire after its configured in-tree duration.")
+	lifecycle_room_b.deactivate()
+	assert(is_instance_valid(replacement_remote) and replacement_remote.is_queued_for_deletion(), "Deactivating the new room should clean its RemoteOrb.")
+	lifecycle_room_a.queue_free()
+	lifecycle_room_b.queue_free()
+	await get_tree().process_frame
 	for spawn_test_room in spawn_test_rooms:
 		spawn_test_room.queue_free()
 	second_room.queue_free()
@@ -410,5 +563,20 @@ func _count_room_projectiles(room: Room) -> int:
 	var count := 0
 	for projectile in get_tree().get_nodes_in_group("room_projectiles"):
 		if projectile != null and is_instance_valid(projectile) and int(projectile.get_meta("room_instance_id", -1)) == room.get_instance_id():
+			count += 1
+	return count
+
+func _find_room_child_by_script(room: Room, script_path: String) -> Node:
+	for child: Node in room.get_children():
+		var child_script := child.get_script() as Script
+		if child_script != null and child_script.resource_path == script_path:
+			return child
+	return null
+
+func _count_room_children_by_script(room: Room, script_path: String) -> int:
+	var count := 0
+	for child: Node in room.get_children():
+		var child_script := child.get_script() as Script
+		if child_script != null and child_script.resource_path == script_path:
 			count += 1
 	return count

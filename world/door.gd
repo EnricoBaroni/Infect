@@ -1,9 +1,13 @@
 extends Node2D
+class_name Door
+
+enum ConnectionRole { NONE, FORWARD, BACKWARD }
 
 @onready var area_2d: Area2D = $Area2D
 @onready var marker_2d: Marker2D = $Marker2D
 @export var tp_position: String
 @export var enabled: bool = false
+@export var connection_role: ConnectionRole = ConnectionRole.NONE
 
 func _on_area_2d_body_entered(body: Node2D) -> void:
 	if enabled == false: return

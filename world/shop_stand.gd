@@ -5,19 +5,22 @@ const ADAPTATION_IDS: Array[String] = ["blood_clot", "roid_rage", "screw", "cat_
 const ECONOMY_IDS: Array[String] = ["green_bounty", "patient_zero", "contagious_shot", "steam_sale", "lab_coupon"]
 const ATTACK_IDS: Array[String] = ["crickets_body", "spoon_bender", "rubber_cement", "twenty_twenty", "soy_milk", "proptosis", "lord_of_the_pit"]
 
+static var _active_offer_stand: ShopStand
+
 @export_range(0, 2) var category := 0
 
 var player_inside := false
 var current_item: ItemData
 
-@onready var offer_label: Label = $OfferLabel
+@onready var offer_panel: PanelContainer = $OfferLayer/OfferPanel
+@onready var offer_label: Label = $OfferLayer/OfferPanel/OfferLabel
 
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	body_exited.connect(_on_body_exited)
 	EventBus.shop_restocked.connect(_on_shop_restocked)
 	_load_offer()
-	offer_label.visible = false
+	offer_panel.visible = false
 	_refresh_label()
 
 func _process(_delta: float) -> void:
@@ -84,28 +87,41 @@ func _refresh_label() -> void:
 		return
 	var category_name: String = ["Adaptations", "Economy / Infection", "Attack Mutations"][category]
 	if current_item == null:
-		offer_label.text = category_name + "\nOffer unavailable"
+		offer_label.text = "%s\nOferta no disponible" % category_name
 		return
-	var suffix := "\n[E] Buy · %d DNA" % get_display_price()
+	var price := get_display_price()
+	var instruction := "[E] Comprar"
 	if Global.drops < get_display_price():
-		suffix = "\nNeed %d DNA" % get_display_price()
-	offer_label.text = "%s\n%s\n%s%s" % [category_name, current_item.name, current_item.description, suffix]
+		instruction = "Saldo insuficiente: %d / %d ADN" % [Global.drops, price]
+	offer_label.text = "%s\n%s\n%s\nPrecio: %d ADN\n%s" % [category_name, current_item.name, current_item.description, price, instruction]
 
 func _on_body_entered(body: Node2D) -> void:
 	if not body.is_in_group("player"):
 		return
 	player_inside = true
-	offer_label.visible = true
+	_show_offer_panel()
 	_refresh_label()
 	EventBus.emit_shop_opened({"shop_node": self, "shop_name": name, "category": category, "item_id": current_item.id if current_item else "", "cost": get_display_price()})
 
 func _on_body_exited(body: Node2D) -> void:
 	if body.is_in_group("player"):
 		player_inside = false
-		offer_label.visible = false
+		_hide_offer_panel()
 
 func _on_shop_restocked(payload: Dictionary) -> void:
-	if not bool(payload.get("floor_reset", false)):
+	if not bool(payload.get("floor_reset", false)) and int(payload.get("category", -1)) != category:
 		return
 	_load_offer()
 	_refresh_label()
+
+func _show_offer_panel() -> void:
+	if is_instance_valid(_active_offer_stand) and _active_offer_stand != self:
+		_active_offer_stand.player_inside = false
+		_active_offer_stand.offer_panel.visible = false
+	_active_offer_stand = self
+	offer_panel.visible = true
+
+func _hide_offer_panel() -> void:
+	offer_panel.visible = false
+	if _active_offer_stand == self:
+		_active_offer_stand = null

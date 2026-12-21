@@ -31,16 +31,21 @@ func _on_enemy_killed(payload: Dictionary) -> void:
 	var source_room := payload.get("room") as Room
 	var nearest: EnemyBase = null
 	var nearest_distance := _radius
-	var root := _player.get_tree().current_scene
-	if root == null:
-		return
-	for node in root.find_children("*", "EnemyBase", true, false):
+	var candidates: Array[Node] = []
+	if source_room != null:
+		if not source_room.active or source_room.enemies == null:
+			return
+		candidates = source_room.enemies.get_children()
+	else:
+		var root := _player.get_tree().current_scene
+		if root == null:
+			return
+		candidates = root.find_children("*", "EnemyBase", true, false)
+	for node: Node in candidates:
 		if node is not EnemyBase:
 			continue
 		var enemy := node as EnemyBase
 		if not is_instance_valid(enemy) or enemy.infected or enemy.stats == null or enemy.stats.health <= 0.0:
-			continue
-		if source_room != null and (not source_room.active or enemy.get_room() != source_room):
 			continue
 		var distance := enemy.global_position.distance_to(source_position)
 		if distance < nearest_distance:

@@ -15,6 +15,12 @@ GRASS_EFFECT = ExtResource("2_3kunl")
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1280921244]
 texture = ExtResource("1_44d1o")
 
+[node name="Blocker" type="StaticBody2D" parent="." unique_id=2041439933]
+collision_layer = 64
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Blocker" unique_id=2041439934]
+shape = SubResource("RectangleShape2D_44d1o")
 [node name="Hurtbox" type="Area2D" parent="." unique_id=270340922]
 collision_layer = 16
 collision_mask = 16
@@ -23,5 +29,3 @@ metadata/_custom_type_script = "uid://btafa1o3b3lta"
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox" unique_id=1680011551]
 shape = SubResource("RectangleShape2D_44d1o")
-
-[connection signal="area_entered" from="Hurtbox" to="." method="_on_area_2d_area_entered"]

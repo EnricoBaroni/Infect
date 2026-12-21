@@ -19,6 +19,3 @@ category = 1
 [node name="AttackMutationsStand" parent="." index="11" instance=ExtResource("3_shop")]
 position = Vector2(288, 72)
 category = 2
-
-[node name="DifficultyMachine" parent="." index="12" unique_id=827175690 instance=ExtResource("4_r2v6w")]
-position = Vector2(160, 128)

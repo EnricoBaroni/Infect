@@ -5,7 +5,7 @@ class_name StatEvaluationSystem
 
 @export var current_stats: Stats
 
-@onready var inventory: InventorySystem = $"../InventorySystem"
+@onready var inventory: InventorySystem = get_node_or_null("../InventorySystem") as InventorySystem
 
 var _initialized := false
 var _post_recalculate_appliers: Array[Callable] = []

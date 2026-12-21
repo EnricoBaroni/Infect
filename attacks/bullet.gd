@@ -1,5 +1,9 @@
 extends Area2D
 
+const BULLET_SCENE: PackedScene = preload("res://attacks/bullet.tscn")
+const TEAR_BREAK_EFFECT: PackedScene = preload("res://effects/tear_break_effect.tscn")
+const MAX_VISUAL_DROP := 4.0
+
 @export var SPEED: float = 150.0
 @export var DAMAGE: float = 1.0
 @export var FIRE_RATE: float = 0.6
@@ -7,6 +11,7 @@ extends Area2D
 @export var MAX_LIFETIME: float = 5.0
 @export var MOVEMENT_INHERITANCE: float = 0.4
 @onready var hitbox: Hitbox = $Hitbox
+@onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
 
 var direction: Vector2 = Vector2.ZERO
 var inherited_velocity: Vector2 = Vector2.ZERO
@@ -16,8 +21,6 @@ var infection_shot := false
 var infection_roll_resolved := false
 var custom_color: Color = Color.WHITE
 var enemy_shot := false
-<<<<<<< Updated upstream
-=======
 var _destroy_emitted := false
 var remaining_pierces := 0
 var remaining_bounces := 0
@@ -60,25 +63,35 @@ var _attack_template: AttackData
 func _ensure_setup_nodes() -> void:
 	if hitbox == null:
 		hitbox = get_node_or_null("Hitbox") as Hitbox
->>>>>>> Stashed changes
 
 func _ready() -> void:
 	modulate = custom_color
+	sprite.visible = true
+	sprite.play("default")
 	hitbox.area_entered.connect(_on_hitbox_area_entered)
 	body_entered.connect(_on_body_entered)
+	hitbox.damage = DAMAGE
 	if enemy_shot:
 		hitbox.collision_layer = 8
 		hitbox.collision_mask = 8
+		hitbox.source_faction = "enemy"
+	else:
+		hitbox.source_faction = "player"
+	hitbox.source_is_projectile = true
+	EventBus.emit_projectile_spawned({
+		"projectile": self,
+		"enemy_shot": enemy_shot,
+		"weapon_type": weapon_type,
+		"infection_shot": infection_shot,
+		"position": global_position,
+		"direction": direction
+	})
 	
 	if infection_shot:
 		modulate = Color.GREEN
 		hitbox.infection_power = 1
 	_apply_proptosis_scaling()
 
-<<<<<<< Updated upstream
-func _physics_process(delta: float) -> void:
-	var movement = (direction * SPEED + inherited_velocity * MOVEMENT_INHERITANCE) * delta
-=======
 func setup_attack(attack_data: AttackData) -> void:
 	_ensure_setup_nodes()
 	direction = attack_data.direction
@@ -168,20 +181,16 @@ func _physics_process(delta: float) -> void:
 	_apply_homing(delta)
 
 	var movement: Vector2 = (direction * SPEED + inherited_velocity * MOVEMENT_INHERITANCE) * delta
->>>>>>> Stashed changes
 	global_position += movement
 	
 	hitbox.knockback_direction = direction.normalized()
 	
 	distance_travelled += movement.length()
-<<<<<<< Updated upstream
-=======
 	var progress: float = clamp(distance_travelled / MAX_DISTANCE, 0.0, 1.0)
 	sprite.position.y = pow(progress, 4.0) * MAX_VISUAL_DROP
 	_apply_proptosis_scaling()
->>>>>>> Stashed changes
 	if distance_travelled >= MAX_DISTANCE:
-		queue_free()
+		_dispose()
 
 func _get_proptosis_progress() -> float:
 	if not proptosis_enabled:
@@ -202,13 +211,22 @@ func get_fire_rate() -> float:
 	return FIRE_RATE
 
 func _on_body_entered(body: Node2D) -> void:
-	queue_free()
+	if spectral:
+		return
+	if remaining_bounces > 0:
+		remaining_bounces -= 1
+		var reflected_direction := -direction.normalized()
+		if bounce_random_angle_degrees > 0.0:
+			reflected_direction = reflected_direction.rotated(deg_to_rad(randf_range(-bounce_random_angle_degrees, bounce_random_angle_degrees)))
+		direction = reflected_direction.normalized()
+		SPEED *= bounce_speed_retention
+		global_position += direction * 4.0
+		return
+	_trigger_explosion_at(global_position)
+	_dispose()
 
 func _on_hitbox_area_entered(area: Area2D) -> void:
 	if area is not Hurtbox: return
-<<<<<<< Updated upstream
-	queue_free()
-=======
 	var target_enemy := area.get_parent() as EnemyBase
 	if target_enemy != null and not _shares_projectile_room(target_enemy):
 		return
@@ -217,7 +235,6 @@ func _on_hitbox_area_entered(area: Area2D) -> void:
 		return
 
 	_spawn_fracture_projectiles(global_position)
-
 	_trigger_explosion_at(global_position)
 	_dispose()
 
@@ -282,7 +299,7 @@ func _trigger_explosion_at(center_position: Vector2) -> void:
 		if explosion_inherits_infection:
 			explosion_hitbox.infection_power = 1
 
-	for node in root.find_children("*", "EnemyBase", true, false):
+	for node in _get_enemy_candidates():
 		if node is not EnemyBase:
 			continue
 
@@ -378,7 +395,7 @@ func _find_homing_target() -> EnemyBase:
 	var baited_target: EnemyBase = null
 	var baited_distance := INF
 
-	for node in root.find_children("*", "EnemyBase", true, false):
+	for node in _get_enemy_candidates():
 		if node is not EnemyBase:
 			continue
 
@@ -447,4 +464,12 @@ func _add_projectile_to_owner_room(projectile: Node2D, world_position: Vector2) 
 func _shares_projectile_room(enemy: EnemyBase) -> bool:
 	var room := get_parent() as Room
 	return room == null or enemy.get_room() == room
->>>>>>> Stashed changes
+
+func _get_enemy_candidates() -> Array[Node]:
+	var owner_room := get_parent() as Room
+	if owner_room != null and owner_room.enemies != null:
+		return owner_room.enemies.get_children()
+	var scene_root := get_tree().current_scene
+	if scene_root == null:
+		return []
+	return scene_root.find_children("*", "EnemyBase", true, false)

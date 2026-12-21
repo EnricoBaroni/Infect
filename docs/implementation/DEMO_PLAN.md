@@ -239,3 +239,94 @@ Esta lista aún no se ha ejecutado visualmente dentro de Godot. Hito 5 queda cer
 6. Durante los jefes, comprueba proyectiles normales/infectados, infección una sola vez, muerte/recompensa y fin del encuentro. Verifica que planta 2 → 3 siga bloqueada y no cambie el saldo, precios u ofertas.
 
 Esta prueba no se ha ejecutado visualmente. Hito 6 queda cerrado; no se inicia el siguiente.
+
+## Recuperación de integridad del proyecto — Godot 4.7.2 (2026-10-27)
+
+### Hallazgos y recuperación
+
+- Se confirmó que el workspace abierto es este repositorio y que la rama efectiva es `CodexRefactorDemo`; la solicitud de recuperación mencionaba `ItemsRefactor`. No se cambió de rama. Se conservaron la modificación local de `project.godot` a Godot 4.7 y los archivos sin seguimiento que ya existían.
+- El `HEAD` disponible contenía marcadores de conflicto literales en scripts de ejecución y datos del jugador, además de carecer de scripts, escenas y recursos requeridos por referencias del proyecto. Se resolvieron los conflictos combinando los comportamientos necesarios para el runtime y se recuperaron dependencias selectivas desde el historial local, sin checkout ni reset de ramas.
+- Se recuperaron las dependencias de EventBus, estado de infección, hitbox, evaluación de stats/ataque, inventario y efectos; escenas de transición, salas y UI; recursos de ataque y arte que faltaban. Se conservaron recursos antiguos y la configuración incompleta de plantas 3–4 permanece bloqueada explícitamente.
+- Se corrigieron detalles encontrados por el smoke: nodo `SpawnPoints` ausente, etiquetas de instancias editables inválidas en dos plantillas y daño entero que truncaba el valor fraccionario de Proptosis. El jugador y la UI usan `player/player_base_stats.tres` (3/3, velocidad 120, daño base 1); el recurso histórico `player/player_stats.tres` se conserva.
+
+### Comprobaciones de recuperación
+
+- Godot 4.7.2 Steam, `--headless --path . --editor --quit`: importación y registro de clases finalizados sin errores de parseo.
+- Godot 4.7.2 Steam, `--headless --path . --quit-after 180`: arranque headless de la escena principal, código de salida 0.
+- Godot 4.7.2 Steam, `--headless --path . --quit-after 900 res://tests/demo_economy_smoke_test.tscn`: **PASS**; cubre economía, pools y efectos, combate/proyectiles, drops y jefes existentes.
+- `git diff --check`: sin errores de whitespace. Solo presenta avisos de normalización CRLF/LF para las configuraciones de plantas 1 y 2.
+- Búsqueda estática de marcadores `<<<<<<<`, `=======` y `>>>>>>>` en scripts, escenas y recursos: sin coincidencias. El análisis de referencias `res://` deja solo dos rutas construidas dinámicamente, correspondientes a recursos presentes.
+
+### Limitaciones y procedencia
+
+- Las tres comprobaciones de Godot son headless: no validan legibilidad visual, experiencia de juego ni comportamiento manual en ventana. La validación visual queda pendiente.
+- Godot muestra avisos de entorno sobre certificados raíz, escritura de logs `user://` y preferencias de editor dentro de la instalación Steam. El smoke termina en **PASS**, aunque informa de dos instancias ObjectDB y un recurso retenidos al salir.
+- La evidencia del repositorio confirma que el `HEAD` inspeccionado tenía conflictos y que la rama efectiva no coincide con la mencionada en la solicitud. No hay un log reproducible de la sesión previa que explique por qué sus comprobaciones se consideraron correctas; no es posible atribuir esa discrepancia con certeza.
+
+La recuperación queda limitada a restaurar integridad y ejecutar estas comprobaciones; no inicia un nuevo hito de contenido.
+
+## Estabilización técnica y compatibilidad Godot 4.8
+
+**Estado: implementado y validado con Godot 4.8 estable en modo headless; validación visual y de gameplay pendiente.**
+
+### Cambios
+
+- `project.godot` declara ahora la feature `4.8`. La guía oficial de migración 4.7→4.8 no identifica cambios de API usados por los scripts o recursos revisados; no se cambiaron APIs por estilo ni ajustes de render/physics.
+- `BeamSegment.setup_segment()` conserva la duración configurada, pero arranca `LifeTimer` cuando el nodo ya está listo en el árbol. Si se configura después de `_ready()`, el timer también arranca de inmediato. Al desactivarse su sala, se dispone por la misma ruta de destrucción del proyectil.
+- `ProjectileSystem` reutiliza RemoteOrb solo si sigue válido, no está en cola de borrado y pertenece a la sala activa actual (o a la escena raíz cuando no hay sala activa). Al salir del árbol se limpia la referencia si aún apunta a esa instancia.
+- ReturningBlade ya se añade al grupo de proyectiles de la sala y `Room.deactivate()` lo pone en cola de borrado; una regresión verifica esa transición sin añadir una segunda arquitectura de ownership.
+- La búsqueda de objetivos de homing, las explosiones de tears/BeamSegment y la propagación normal de Patient Zero consultan los enemigos hijos de la sala propietaria. Los recorridos de escena quedan como respaldo para proyectiles o eventos sin sala. `Room.find_active_room()` usa el grupo `rooms` limitado a la escena actual.
+- El smoke existente incorpora regresiones de duración de BeamSegment, RemoteOrb nuevo inmediatamente después de cambiar de sala, reutilización en la misma sala y limpieza de ReturningBlade.
+
+### Límites pendientes
+
+- Este checkout no contiene `TempStatBuffOnKillRuntime`, Berserker Gland, Frenzy Organ, Infected Rush, Infestation ni `CompanionFormationRuntime`; no hay implementación/configuración actual que permita corregir esos comportamientos sin recuperar contenido ausente.
+- `returning_blade.tscn`, `expanding_ring.tscn`, `remote_orb.tscn`, `orbit_shot.tscn` y `lob_burst_projectile.tscn` tienen Sprite2D sin textura. Los recursos presentes no ofrecen una asignación inequívoca para cada ataque; sus visuales siguen pendientes de assets adecuados.
+- La solicitud dependía también de `INFECT_MASTER_CONTEXT_PROMPT.md`, que no está en el checkout ni entre los adjuntos accesibles de esta sesión.
+- No se introdujo un registro global de enemigos: los consumidores con contexto de sala usan sus hijos directamente y el fallback recursivo se reserva para los casos sin sala.
+
+### Comprobaciones
+
+- Godot 4.8 estable `4.8.stable.steam.6b1d9928d`: `--headless --path . --editor --quit` — exit code 0; importación y registro de clases completados. Godot notificó que no pudo leer el almacén de certificados ni escribir caché/preferencias dentro de la instalación Steam.
+- Arranque headless de la escena principal (`--headless --path . --quit-after 120`) — exit code 0. Godot no pudo escribir los logs `user://` en el entorno de ejecución.
+- Smoke económico (`--headless --path . res://tests/demo_economy_smoke_test.tscn --quit-after 1200`) — `demo_economy_smoke_test: PASS`, exit code 0. Incluye las regresiones descritas arriba. Emitió la advertencia esperada de configuración ausente para planta 3 y avisos de sincronización de navegación 2D.
+- `git diff --check` — exit code 0 tras retirar únicamente la línea vacía extra al final de `world/templates/gacha_room_template.tscn`. Permanecen avisos de normalización CRLF/LF en configuraciones de plantas modificadas previamente.
+- El modo headless no valida la apariencia de ataques ni el feel del combate.
+
+## Optimización acotada de Patient Zero
+
+- La señal de muerte ya incluye la habitación de origen. Cuando esa habitación existe, Patient Zero ahora busca candidatos solo bajo `Room/Enemies`; la búsqueda recursiva de escena queda como respaldo para eventos sin habitación.
+- Esto elimina un recorrido de toda la escena en cada muerte infectada normal y conserva el aislamiento por habitación. No requiere perfilado ni caché global de enemigos.
+- El smoke existente ya comprueba que un objetivo no infectado de la sala de origen se contagia y que un enemigo más cercano de otra sala permanece intacto.
+- Estado: implementado y validado automáticamente por el smoke; la frecuencia percibida de activación sigue pendiente de gameplay manual.
+- La última ejecución del smoke terminó en `PASS`; Godot informó de dos instancias ObjectDB y un recurso retenidos al salir. No se investigaron porque no bloquean la prueba y no se ha atribuido su origen.
+
+## Resolución de salas y objetivos de combate
+
+- `Room.find_active_room()` ahora consulta el grupo `rooms` y descarta nodos fuera de la escena actual. Así evita recorrer todos los nodos de la escena desde rutas que pueden ejecutarse varias veces por salva.
+- Las explosiones de BeamSegment usan los enemigos de su sala propietaria, igual que los tears y Patient Zero. El fallback a búsqueda de escena queda para proyectiles sin sala.
+- El smoke comprueba la resolución de la sala actual y que los candidatos de BeamSegment no incluyan enemigos de otra sala.
+- Estado: implementado y validado por importación y smoke de Godot 4.8. El smoke confirma los contratos añadidos y vuelve a informar de dos instancias ObjectDB y un recurso retenidos al salir, igual que antes de añadir los fixtures de búsqueda; su origen previo no se ha atribuido.
+
+## Reparaciones de Grass, salas y deltas de estadísticas
+
+- Grass ahora tiene un cuerpo estático en la capa de obstáculos (capa 7). Los proyectiles ya consultaban esa capa, por lo que las lágrimas enemigas se detienen en la hierba; solo los hitboxes de facción jugador la destruyen. El humo comprueba la capa y que impactos de facción enemy/player tengan resultados distintos. La apariencia y el paso por la hierba rota requieren prueba en ventana.
+- Las salas ignoran enemigos ya marcados para borrado al calcular si el encuentro sigue activo. El smoke reproduce la ruta del Globin negro: al morir genera un Nerd (configurado en `globin_enemy.tscn`), así que la sala debe seguir cerrada; tras matar al Nerd, la sala se marca despejada incluso antes de vaciar la cola de borrado.
+- Host también tiene una ventana de invulnerabilidad: solo recibe daño cuando está abierto; alterna cada dos segundos. Esto puede parecer un enemigo que no muere, pero no bloquea la detección de despeje cuando finalmente muere.
+- StatsUI compara las estadísticas antes/después de cada recálculo y muestra temporalmente deltas firmados en verde/rojo; Fire Rate invierte la regla porque una reducción del intervalo mejora la cadencia. El valor total del HUD sigue reflejando las estadísticas actuales. El smoke comprueba deltas positivos y negativos; su posición/legibilidad visual queda pendiente.
+- `floor_03.tres` y `floor_04.tres` ya están en el array de `world_dungeon_random.tscn` y asignan, respectivamente, Summoner y Artillery como jefe. Para desbloquear cada piso falta asignar `gacha_room_template`, `combat_room_templates` (al menos una plantilla; el generador elige cuatro encuentros con reemplazo) y `boss_room_template`. `room_family_id` es metadato y no crea ni busca plantillas automáticamente.
+- Ataques sin textura por nombre: `returning_blade.tscn`, `expanding_ring.tscn`, `remote_orb.tscn`, `orbit_shot.tscn` y `lob_burst_projectile.tscn`. No se les asignó arte arbitrario.
+
+### Estado vigente tras la configuración temporal de pisos
+
+- `floor_03.tres` reutiliza las plantillas de gacha, combate y jefe del piso 1; `floor_04.tres` reutiliza las del piso 2. Conservan Summoner y Artillery como sus jefes. Las notas históricas anteriores que describen pisos 3–4 bloqueados quedan superadas por esta configuración temporal.
+- Las diferencias de estadísticas aparecen ahora junto a la línea HUD correspondiente, no en el centro. El HUD también muestra Bullet Speed y Luck para que sus deltas tengan una referencia visible.
+- El smoke emite el `Hurtbox.hurt` de Globin/Bat/Nerd, atraviesa el signal deferred de daño y verifica que Globin genere Nerd, que la sala espere a Nerd y que se despeje tras su muerte.
+- La causa del Nerd invisible era asignar su `global_position` antes de añadirlo a la sala; en pisos desplazados se sumaba dos veces el offset de sala. Ahora se añade primero y luego se restaura la posición global del Globin.
+- Prueba manual pendiente: verificar que las lágrimas enemigas choquen con Grass, las lágrimas del jugador lo destruyan, las unidades puedan pasar después, y que los deltas se lean junto a sus valores en juego.
+
+## Ajustes de legibilidad y ritmo del Charger (2026-10-27)
+
+- **Implementado:** los deltas del HUD usan fuente de 7 px, colores menos saturados y se colocan más cerca del área numérica de la estadística.
+- **Implementado:** Charger ahora deambula durante un intervalo aleatorio de 5–8 s antes de telegrafiar y cargar; mantiene la señal, la carga limitada y la recuperación existentes.
+- **Pendiente de gameplay validado:** revisar visualmente la alineación/contraste de los deltas y confirmar que el nuevo ritmo del Charger se siente ocasional y que su deambular se mantiene dentro de la sala. No se ejecutó Godot ni el smoke en este cambio.

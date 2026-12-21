@@ -17,6 +17,7 @@ var _explosion_spawn_speed_multiplier := 1.0
 var _explosion_spawn_range_multiplier := 0.5
 var _explosion_spawn_inherit_status := false
 var _attack_template: AttackData
+var _configured_duration := 0.0
 
 func _ensure_setup_nodes() -> void:
 	if hitbox == null:
@@ -30,6 +31,8 @@ func _ready() -> void:
 		life_timer.timeout.connect(_on_life_timer_timeout)
 	if not hitbox.area_entered.is_connected(_on_hitbox_area_entered):
 		hitbox.area_entered.connect(_on_hitbox_area_entered)
+	if _configured_duration > 0.0:
+		life_timer.start(_configured_duration)
 
 	EventBus.emit_projectile_spawned({
 		"projectile": self,
@@ -80,8 +83,10 @@ func setup_segment(attack_data: AttackData, segment_index: int) -> void:
 	var visual_scale: float = clamp(1.0 - segment_index * 0.04, 0.6, 1.0)
 	scale = Vector2(1.5 * visual_scale, 0.75)
 
-	life_timer.wait_time = attack_data.beam_segment_duration
-	life_timer.start()
+	_configured_duration = maxf(0.01, attack_data.beam_segment_duration)
+	life_timer.wait_time = _configured_duration
+	if is_node_ready():
+		life_timer.start(_configured_duration)
 
 func _on_life_timer_timeout() -> void:
 	_dispose()
@@ -89,7 +94,7 @@ func _on_life_timer_timeout() -> void:
 func _physics_process(_delta: float) -> void:
 	var owner_room := get_parent() as Room
 	if owner_room != null and not owner_room.active:
-		queue_free()
+		_dispose()
 
 func _on_hitbox_area_entered(area: Area2D) -> void:
 	if area is not Hurtbox:
@@ -123,15 +128,12 @@ func _trigger_explosion_at(center_position: Vector2) -> void:
 		if _explosion_inherits_infection:
 			explosion_hitbox.infection_power = 1
 
-	for node in root.find_children("*", "EnemyBase", true, false):
+	for node: Node in _get_enemy_candidates(root):
 		if node is not EnemyBase:
 			continue
 
 		var enemy := node as EnemyBase
 		if enemy == null or not is_instance_valid(enemy):
-			continue
-		var owner_room := get_parent() as Room
-		if owner_room != null and enemy.get_room() != owner_room:
 			continue
 
 		var to_enemy: Vector2 = enemy.global_position - center_position
@@ -143,6 +145,14 @@ func _trigger_explosion_at(center_position: Vector2) -> void:
 		enemy.take_hit(explosion_hitbox)
 
 	_spawn_explosion_projectiles(center_position)
+
+func _get_enemy_candidates(scene_root: Node) -> Array[Node]:
+	var owner_room := get_parent() as Room
+	if owner_room != null and owner_room.enemies != null:
+		return owner_room.enemies.get_children()
+	if scene_root == null:
+		return []
+	return scene_root.find_children("*", "EnemyBase", true, false)
 
 func _spawn_explosion_projectiles(origin: Vector2) -> void:
 	if BULLET_SCENE == null:

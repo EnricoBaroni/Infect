@@ -1,4 +1,22 @@
 extends Node2D
+class_name WorldDungeon
+
+const FLOOR_TRANSITION_SCENE: PackedScene = preload("res://world/floor_transition.tscn")
+const DEMO_ENEMY_ROSTER: Array[PackedScene] = [
+	preload("res://enemies/bat_enemy.tscn"),
+	preload("res://enemies/bully_enemy.tscn"),
+	preload("res://enemies/globin_enemy.tscn"),
+	preload("res://enemies/host_enemy.tscn"),
+	preload("res://enemies/nerd_enemy.tscn"),
+	preload("res://enemies/pooter_enemy.tscn"),
+	preload("res://enemies/rapper_enemy.tscn")
+]
+
+@export var max_spawn_tier := 5
+@export var base_floor_difficulty := 1
+@export var floor_transition_scene: PackedScene = FLOOR_TRANSITION_SCENE
+@export var boss_room_path: NodePath = ^"Room3"
+@export var gacha_room_path: NodePath = ^"Room5"
 
 @onready var starting_room = $Room1
 @onready var drops_label: Label = $CanvasLayer/StatsUI/DropsLabel
@@ -9,9 +27,20 @@ extends Node2D
 	$Room4,
 	$Room5
 ]
+var _active_floor_transition: Node = null
+var _generation_rng := RandomNumberGenerator.new()
+var _enemy_roster: Array[PackedScene] = []
 
 func _ready():
-	starting_room.activate()
+	_generation_rng.randomize()
+	_sync_progression_state_on_load()
+	_enemy_roster = DEMO_ENEMY_ROSTER.duplicate()
+	var gacha_room := _get_gacha_room()
+	if gacha_room != null:
+		_activate_room(gacha_room)
+		_move_player_and_camera_to_room(gacha_room)
+	else:
+		_activate_room(starting_room)
 
 func _process(_delta):
 	drops_label.text = str(Global.drops)
@@ -19,8 +48,6 @@ func _process(_delta):
 func respawn_all_enemies():
 	for room in rooms:
 		room.respawn_enemies()
-<<<<<<< Updated upstream
-=======
 
 func get_current_spawn_tier() -> int:
 	return clampi(Global.floor_number, 1, max_spawn_tier)
@@ -70,32 +97,7 @@ func _sync_progression_state_on_load() -> void:
 	Global.difficulty_level = max(base_floor_difficulty, Global.floor_number, Global.difficulty_level)
 
 func _discover_enemy_roster() -> Array[PackedScene]:
-	var discovered: Array[PackedScene] = []
-	var dir := DirAccess.open(ENEMY_SCENES_PATH)
-	if dir == null:
-		return discovered
-
-	var file_names: PackedStringArray = []
-	dir.list_dir_begin()
-	while true:
-		var file_name := dir.get_next()
-		if file_name == "":
-			break
-		if dir.current_is_dir():
-			continue
-		if not file_name.ends_with("_enemy.tscn"):
-			continue
-		file_names.append(file_name)
-	dir.list_dir_end()
-
-	file_names.sort()
-	for file_name in file_names:
-		var scene_path := ENEMY_SCENES_PATH + "/" + file_name
-		var scene := load(scene_path) as PackedScene
-		if scene != null:
-			discovered.append(scene)
-
-	return discovered
+	return DEMO_ENEMY_ROSTER.duplicate()
 
 func _configure_combat_room_enemy_pools() -> void:
 	if _enemy_roster.is_empty():
@@ -157,4 +159,3 @@ func _get_gacha_room() -> Room:
 	if gacha_room_path == NodePath(""):
 		return null
 	return get_node_or_null(gacha_room_path) as Room
->>>>>>> Stashed changes

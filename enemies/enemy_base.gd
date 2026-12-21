@@ -3,16 +3,21 @@ class_name EnemyBase
 
 # SCENES
 
-const DROP = preload("uid://dhaw4gt67tdhp")
-const HIT_EFFECT = preload("uid://ceyipwdhuape4")
-const DEATH_EFFECT = preload("uid://dwdgco8qr3k4f")
+const DROP_PATH := "res://world/drop.tscn"
+const HIT_EFFECT: PackedScene = preload("res://effects/hit_effect.tscn")
+const DEATH_EFFECT: PackedScene = preload("res://effects/death_effect.tscn")
 const DEFAULT_ENEMY_BULLET = preload("uid://cwe1h0ebu2ech")
+const InfectionState = preload("res://system/infection_state.gd")
 
 # STATE
 
 const INFECTION_MULTIPLIER = 1.5
 var infected := false
+var infection_state = InfectionState.new()
 var speed := 0.0
+var _dead := false
+var _status_states: Dictionary[String, Dictionary] = {}
+var _status_runtime_timer: Timer
 
 var move_direction := Vector2.ZERO
 var move_timer := 0.0
@@ -33,14 +38,21 @@ var jump_timer := 0.0
 
 func _ready() -> void:
 	stats = stats.duplicate()
+	speed = stats.move_speed
 	hurtbox.hurt.connect(take_hit.call_deferred)
 	stats.no_health.connect(die)
+	_status_runtime_timer = Timer.new()
+	_status_runtime_timer.name = "StatusRuntimeTimer"
+	_status_runtime_timer.wait_time = 0.1
+	_status_runtime_timer.one_shot = false
+	_status_runtime_timer.autostart = true
+	add_child(_status_runtime_timer)
+	_status_runtime_timer.timeout.connect(_on_status_runtime_tick)
+	EventBus.emit_enemy_spawned({"enemy": self, "enemy_name": name, "position": global_position})
 
 # CORE
 
 func die() -> void:
-<<<<<<< Updated upstream
-=======
 	if _dead:
 		return
 	_dead = true
@@ -53,14 +65,28 @@ func die() -> void:
 		"physical_drop_bonus": 0
 	}
 	EventBus.emit_enemy_killed(death_payload)
-
->>>>>>> Stashed changes
-	var death_effect = DEATH_EFFECT.instantiate()
+	var death_effect_instance: Node = DEATH_EFFECT.instantiate()
+	assert(death_effect_instance != null, "DEATH_EFFECT.instantiate() returned null.")
+	var death_effect := death_effect_instance as Node2D
+	assert(death_effect != null, "DEATH_EFFECT instantiated, but its root is not Node2D.")
 	_add_room_owned_node(death_effect, global_position)
 
-	var drop = DROP.instantiate()
+	var drop_resource: Resource = ResourceLoader.load(DROP_PATH)
+	if drop_resource == null:
+		push_error("Failed to load mandatory enemy drop scene at %s." % DROP_PATH)
+	assert(drop_resource != null, "DROP scene load returned null.")
+	if not drop_resource is PackedScene:
+		push_error("Enemy drop resource at %s is %s, expected PackedScene." % [DROP_PATH, drop_resource.get_class()])
+	assert(drop_resource is PackedScene, "DROP resource is not a PackedScene.")
+	var drop_scene := drop_resource as PackedScene
+	var drop_instance: Node = drop_scene.instantiate()
+	if drop_instance == null:
+		push_error("PackedScene at %s failed to instantiate." % DROP_PATH)
+	assert(drop_instance != null, "DROP.instantiate() returned null.")
+	var drop := drop_instance as Node2D
+	assert(drop != null, "DROP instantiated, but its root is not Node2D.")
 	_add_room_owned_node(drop, global_position)
-	drop.setup(infected, int(death_payload.get("physical_drop_bonus", 0)))
+	drop.call("setup", infected, int(death_payload.get("physical_drop_bonus", 0)))
 
 	queue_free()
 
@@ -71,39 +97,47 @@ func spawn_enemy_on_death(
 	if not enemy_scene:
 		return
 
-	var enemy = enemy_scene.instantiate()
-
-	enemy.global_position = global_position
-
-	get_parent().add_child(enemy)
+	var spawned_enemy := enemy_scene.instantiate() as Node2D
+	assert(spawned_enemy != null, "Enemy death transformation must instantiate a Node2D scene.")
+	var spawn_position := global_position
+	get_parent().add_child(spawned_enemy)
+	spawned_enemy.global_position = spawn_position
 
 func take_hit(other_hitbox: Hitbox) -> void:
-	var hit_effect = HIT_EFFECT.instantiate()
+	var hit_effect_instance: Node = HIT_EFFECT.instantiate()
+	assert(hit_effect_instance != null, "HIT_EFFECT.instantiate() returned null.")
+	var hit_effect := hit_effect_instance as Node2D
+	assert(hit_effect != null, "HIT_EFFECT instantiated, but its root is not Node2D.")
 	_add_room_owned_node(hit_effect, center.global_position)
 	if not can_take_damage():
 		return
 
+	_apply_status_payloads(other_hitbox.status_payloads, other_hitbox.source_luck)
 	if other_hitbox.infection_power > 0:
 		infect()
-		return
-
-<<<<<<< Updated upstream
 	stats.health -= other_hitbox.damage
+	if other_hitbox.source_faction == "player":
+		var hit_payload := {
+			"enemy": self,
+			"enemy_name": name,
+			"infected": infected,
+			"position": global_position,
+			"damage": other_hitbox.damage,
+			"source_hitbox": other_hitbox
+		}
+		EventBus.emit_enemy_hit(hit_payload)
+		if other_hitbox.source_is_projectile:
+			EventBus.emit_projectile_hit(hit_payload)
 	on_hit(other_hitbox)
 
 func infect() -> void:
-	if infected:
+	if infection_state.is_infected:
 		return
 
-	infected = true
-	modulate = Color.GREEN
-	speed = stats.move_speed * INFECTION_MULTIPLIER
-=======
 	infection_state.is_infected = true
 	infected = infection_state.is_infected
 	speed *= INFECTION_MULTIPLIER
->>>>>>> Stashed changes
-
+	_recalculate_status_visual()
 	on_infected()
 
 # HOOKS
@@ -125,10 +159,6 @@ func play_hit_animation() -> void:
 
 # HELPERS
 
-<<<<<<< Updated upstream
-func get_room():
-	return get_parent().get_parent()
-=======
 func get_room() -> Room:
 	var parent_node := get_parent()
 	if parent_node == null or parent_node.get_parent() == null:
@@ -136,13 +166,15 @@ func get_room() -> Room:
 	return parent_node.get_parent() as Room
 
 func _add_room_owned_node(node: Node2D, world_position: Vector2) -> void:
+	assert(node != null, "Room-owned effects and pickups must be instantiated before they are added.")
 	var room := get_room()
 	if room != null:
 		room.add_child(node)
 	else:
-		get_tree().current_scene.add_child(node)
+		var scene_root := get_tree().current_scene
+		assert(scene_root != null, "Room-owned effects and pickups need a valid scene root.")
+		scene_root.add_child(node)
 	node.global_position = world_position
->>>>>>> Stashed changes
 
 func get_player() -> Player:
 	return get_tree().get_first_node_in_group("player")
@@ -327,8 +359,6 @@ func charge() -> void:
 	if is_hitting_wall():
 		charging = false
 
-<<<<<<< Updated upstream
-=======
 func _apply_behavior_statuses(direction: Vector2) -> Vector2:
 	var adjusted := direction
 	if _is_status_active("fear") or _is_status_active("charm"):
@@ -483,7 +513,6 @@ func _recalculate_status_visual() -> void:
 func _get_enemy_state_visual_tint() -> Color:
 	return Color.WHITE
 
->>>>>>> Stashed changes
 func start_charge() -> void:
 	charging = true
 	charge_direction = get_direction_to_player().round()

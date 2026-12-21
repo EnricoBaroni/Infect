@@ -5,8 +5,6 @@ var run_state_generation := 0
 const STARTING_DROPS := 8
 var drops := STARTING_DROPS
 var difficulty_level := 1
-<<<<<<< Updated upstream
-=======
 var floor_number := 1
 var is_dead := false
 
@@ -119,4 +117,3 @@ func adjust_map_intel(
 	reveal_secret_rooms_level = max(0, reveal_secret_rooms_level + secret_rooms_delta)
 	reveal_treasure_rooms_level = max(0, reveal_treasure_rooms_level + treasure_delta)
 	reveal_boss_rooms_level = max(0, reveal_boss_rooms_level + boss_delta)
->>>>>>> Stashed changes

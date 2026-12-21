@@ -18,7 +18,8 @@ class_name Stats extends Resource
 @export var fire_rate := 0.6
 @export var bullet_speed := 150.0
 @export var range := 150.0
+@export var luck := 0.0
 
-signal health_changed()
-signal max_health_changed()
+signal health_changed(value: float)
+signal max_health_changed(value: float)
 signal no_health()

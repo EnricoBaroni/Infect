@@ -1,6 +1,10 @@
 class_name Player extends CharacterBody2D
 
 const SPEED = 100
+const EFFECT_RUNTIME_SYSTEM_SCRIPT = preload("res://player/systems/effect_runtime_system.gd")
+const ATTACK_EVALUATION_SYSTEM_SCRIPT = preload("res://player/systems/attack_evaluation_system.gd")
+const PROJECTILE_SYSTEM_SCRIPT = preload("res://player/systems/projectile_system.gd")
+const WEAPON_SYSTEM_SCRIPT = preload("res://player/systems/weapon_system.gd")
 @export var BULLET: PackedScene
 @export var stats: Stats
 
@@ -15,13 +19,10 @@ var infection_mode := false
 @onready var hurtbox: Hurtbox = $Hurtbox
 @onready var blink_animation_player: AnimationPlayer = $BlinkAnimationPlayer
 @onready var hurt_audio_stream_player: AudioStreamPlayer2D = $HurtAudioStreamPlayer
-<<<<<<< Updated upstream
-=======
-@onready var inventory: InventorySystem = $InventorySystem
-@onready var stat_evaluation: StatEvaluationSystem = $StatEvaluationSystem
+@onready var inventory: InventorySystem = get_node_or_null("InventorySystem") as InventorySystem
+@onready var stat_evaluation: StatEvaluationSystem = get_node_or_null("StatEvaluationSystem") as StatEvaluationSystem
 @onready var weapon_system: WeaponSystem = get_node_or_null("WeaponSystem")
 @onready var shadow_sprite: Sprite2D = $ShadowSprite2D
->>>>>>> Stashed changes
 
 
 @onready var body_playback = body_animation_tree.get("parameters/StateMachine/playback") as AnimationNodeStateMachinePlayback
@@ -34,6 +35,16 @@ var _lord_original_shadow_scale := Vector2.ONE
 var _lord_aura: Node2D
 
 func _ready() -> void:
+	_ensure_stat_evaluation_system()
+	_ensure_inventory_system()
+	_ensure_effect_runtime_system()
+	_ensure_attack_evaluation_system()
+	_ensure_projectile_system()
+	_ensure_weapon_system()
+	stat_evaluation.inventory = inventory
+	if stat_evaluation.current_stats != null:
+		stats = stat_evaluation.current_stats
+	stat_evaluation.recalculate()
 	hurtbox.hurt.connect(take_hit.call_deferred)
 	stats.no_health.connect(die)
 
@@ -52,7 +63,53 @@ func _physics_process(delta: float) -> void:
 func die() -> void:
 	hide()
 	remove_from_group("player")
+	EventBus.emit_player_died({"player": self, "floor_number": Global.floor_number, "position": global_position})
 	process_mode = Node.PROCESS_MODE_DISABLED
+
+func _ensure_stat_evaluation_system() -> void:
+	if stat_evaluation != null:
+		return
+	stat_evaluation = StatEvaluationSystem.new()
+	stat_evaluation.name = "StatEvaluationSystem"
+	stat_evaluation.base_stats = stats.duplicate(true) as Stats
+	stat_evaluation.current_stats = stats.duplicate(true) as Stats
+	add_child(stat_evaluation)
+
+func _ensure_inventory_system() -> void:
+	if inventory != null:
+		return
+	inventory = InventorySystem.new()
+	inventory.name = "InventorySystem"
+	add_child(inventory)
+
+func _ensure_effect_runtime_system() -> void:
+	if has_node("EffectRuntimeSystem"):
+		return
+	var system: Node = EFFECT_RUNTIME_SYSTEM_SCRIPT.new()
+	system.name = "EffectRuntimeSystem"
+	add_child(system)
+
+func _ensure_attack_evaluation_system() -> void:
+	if has_node("AttackEvaluationSystem"):
+		return
+	var system: Node = ATTACK_EVALUATION_SYSTEM_SCRIPT.new()
+	system.name = "AttackEvaluationSystem"
+	add_child(system)
+
+func _ensure_projectile_system() -> void:
+	if has_node("ProjectileSystem"):
+		return
+	var system: Node = PROJECTILE_SYSTEM_SCRIPT.new()
+	system.name = "ProjectileSystem"
+	add_child(system)
+
+func _ensure_weapon_system() -> void:
+	if has_node("WeaponSystem"):
+		weapon_system = get_node("WeaponSystem") as WeaponSystem
+		return
+	weapon_system = WEAPON_SYSTEM_SCRIPT.new()
+	weapon_system.name = "WeaponSystem"
+	add_child(weapon_system)
 
 func add_lord_of_the_pit() -> void:
 	if _lord_of_the_pit_sources == 0:
@@ -98,8 +155,8 @@ func attack_state(delta: float) -> void:
 	if attack_vector != Vector2.ZERO:
 		var attack_direction_vector: = Vector2(attack_vector.x, -attack_vector.y)
 		update_blend_positions(attack_direction_vector, "Head")
-		if fire_rate.is_stopped():
-			shoot(attack_direction_vector)
+	if weapon_system != null:
+		weapon_system.try_fire(attack_vector, infection_mode, stats, velocity, BULLET, delta)
 
 func shoot(direction_vector: Vector2) -> void:
 	var bullet_instance = BULLET.instantiate()

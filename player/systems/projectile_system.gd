@@ -108,9 +108,10 @@ func _spawn_expanding_ring(attack_data: AttackData, spawn_position: Vector2) -> 
 	_add_to_active_room(ring, spawn_position)
 
 func _spawn_remote_orb(attack_data: AttackData, spawn_position: Vector2) -> void:
-	if is_instance_valid(_active_remote_orb):
-		_active_remote_orb.setup_orb(attack_data)
-		_active_remote_orb.set_control_direction(attack_data.direction)
+	var current_orb := _get_active_remote_orb()
+	if current_orb != null:
+		current_orb.setup_orb(attack_data)
+		current_orb.set_control_direction(attack_data.direction)
 		return
 
 	if REMOTE_ORB_SCENE == null:
@@ -124,6 +125,30 @@ func _spawn_remote_orb(attack_data: AttackData, spawn_position: Vector2) -> void
 	orb.setup_orb(attack_data)
 	_add_to_active_room(orb, spawn_position)
 	_active_remote_orb = orb
+	orb.tree_exited.connect(_on_remote_orb_tree_exited.bind(orb), CONNECT_ONE_SHOT)
+
+func _get_active_remote_orb() -> RemoteOrb:
+	if not is_instance_valid(_active_remote_orb):
+		_active_remote_orb = null
+		return null
+	if _active_remote_orb.is_queued_for_deletion():
+		_active_remote_orb = null
+		return null
+
+	var scene_root := get_tree().current_scene
+	if scene_root == null:
+		_active_remote_orb = null
+		return null
+	var active_room := Room.find_active_room(scene_root)
+	var expected_parent: Node = active_room if active_room != null else scene_root
+	if _active_remote_orb.get_parent() != expected_parent:
+		_active_remote_orb = null
+		return null
+	return _active_remote_orb
+
+func _on_remote_orb_tree_exited(orb: RemoteOrb) -> void:
+	if _active_remote_orb == orb:
+		_active_remote_orb = null
 
 func _spawn_orbit_shot(attack_data: AttackData, spawn_position: Vector2) -> void:
 	if ORBIT_SHOT_SCENE == null:

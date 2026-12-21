@@ -1,5 +1,7 @@
 # PROJECT CONTEXT
 
+> **Current implementation status:** The active demo behavior and completed scope are maintained in [`docs/implementation/DEMO_PLAN.md`](docs/implementation/DEMO_PLAN.md). This README preserves the earlier prototype vision and architecture notes; where they describe the old Space-held infection shot, two-machine gacha, or not-yet-built DNA/items, those statements are historical and are superseded by the current demo plan.
+
 ## Project Goal
 
 Create a small roguelike inspired mainly by The Binding of Isaac and especially Tainted Keeper.

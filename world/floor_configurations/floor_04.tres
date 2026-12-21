@@ -1,10 +1,20 @@
-[gd_resource type="Resource" script_class="FloorConfiguration" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="FloorConfiguration" load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://world/floor_configuration.gd" id="1"]
-[ext_resource type="PackedScene" path="res://enemies/artillery_boss.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://world/templates/gacha_room_template.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://world/templates/combat_room_template_01.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://world/templates/combat_room_template_02.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://world/templates/combat_room_template_03.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://world/templates/combat_room_template_04.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://world/templates/combat_room_template_05.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://world/templates/boss_room_template.tscn" id="8"]
+[ext_resource type="PackedScene" path="res://enemies/artillery_boss.tscn" id="9"]
 
 [resource]
 script = ExtResource("1")
 floor_number = 4
-room_family_id = &"family_two"
-boss_scene = ExtResource("2")
+room_family_id = &"family_one"
+gacha_room_template = ExtResource("2")
+combat_room_templates = Array[PackedScene]([ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6"), ExtResource("7")])
+boss_room_template = ExtResource("8")
+boss_scene = ExtResource("9")

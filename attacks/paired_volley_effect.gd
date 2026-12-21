@@ -6,4 +6,6 @@ class_name PairedVolleyEffect
 func apply_to_attack_data(attack_data: AttackData) -> void:
 	if attack_data == null:
 		return
-	attack_data.appended_shot_offsets.append(maxf(0.0, pair_angle_degrees))
+	var pair_offset := maxf(0.0, pair_angle_degrees)
+	if not attack_data.appended_shot_offsets.has(pair_offset):
+		attack_data.appended_shot_offsets.append(pair_offset)

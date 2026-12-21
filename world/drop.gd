@@ -20,13 +20,9 @@ func setup(is_infected: bool, bonus_value: int = 0) -> void:
 		$Sprite2D.frame = 0
 
 func _on_body_entered(body: Node2D) -> void:
-<<<<<<< Updated upstream
-	if body.name != "Player":
-=======
 	if _collected:
 		return
 	if not body.is_in_group("player"):
->>>>>>> Stashed changes
 		return
 	_collected = true
 
@@ -37,8 +33,6 @@ func _on_body_entered(body: Node2D) -> void:
 		value_remaining -= 1
 	Global.drops += value_remaining
 
-<<<<<<< Updated upstream
-=======
 	EventBus.emit_drop_collected({
 		"drop": self,
 		"infected": infected_drop,
@@ -48,6 +42,4 @@ func _on_body_entered(body: Node2D) -> void:
 		"player": body,
 		"position": global_position
 	})
-
->>>>>>> Stashed changes
 	queue_free()

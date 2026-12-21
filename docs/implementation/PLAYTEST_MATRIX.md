@@ -807,6 +807,11 @@ For each item:
 
 **Validation type:** All tests in this section are **Human** and currently **pending**.
 
+### Current HUD and Charger follow-up
+
+- **Human, pending:** take and remove a stat item; confirm the smaller, softer delta sits beside the numeric stat and remains readable.
+- **Human, pending:** fight the floor-two Charger; confirm it wanders for several seconds between clearly telegraphed charges and stays inside the room.
+
 ## Hito 4 manual validation (pending)
 
 Use the consolidated six-step checklist at the end of [DEMO_PLAN.md](DEMO_PLAN.md). It covers start/restart stats, infection presentation and damage, one-drop healing/DNA behavior, room transitions and projectile cleanup, enemy infection behavior, spawn/collision rules, and Lord of the Pit restoration. No step is marked gameplay-validated by the headless smoke test.
@@ -823,6 +828,8 @@ Run this once in Godot after opening the main scene; these points are not gamepl
 6. Attack item pass: test Soy Milk, 20/20 (eight paired shots), Cricket's Body (one fragment generation), Spoon Bender, Rubber Cement, and Proptosis together and separately; verify infection inheritance along fragments.
 7. Lord of the Pit: pass Bush/Grass while confirming walls and enemies remain blockers; inspect aura/shadow readability.
 8. Floor 2 boss transition: confirm transition to floor 3 is blocked and leaves floor, DNA, and shop unchanged until family-two rooms and boss scenes are authored.
+
+9. Patient Zero feedback: with the item active, kill infected enemies near eligible targets and confirm the proc is readable, selects a nearby uninfected enemy in the same room, and never appears to propagate across a room transition.
 
 Visual presentation and feel remain Human validation items; do not mark them validated after static/headless runs.
 

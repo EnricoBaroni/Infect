@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://bjcbbju1ml5s"]
 
-[ext_resource type="Script" uid="uid://hutts8eu46y8" path="res://world/world_dungeon_random.gd" id="1_j3r7m"]
+[ext_resource type="Script" uid="uid://dh6rydijt6rx" path="res://world/world_dungeon_random.gd" id="1_j3r7m"]
 [ext_resource type="PackedScene" uid="uid://n7e37lobked7" path="res://ui/stats_ui.tscn" id="2_2r3p7"]
 [ext_resource type="PackedScene" uid="uid://ccjdlcptiqb5b" path="res://ui/pauser.tscn" id="3_yq1sv"]
 [ext_resource type="PackedScene" uid="uid://d1nbspfpdchax" path="res://player/player.tscn" id="4_1k5n8"]

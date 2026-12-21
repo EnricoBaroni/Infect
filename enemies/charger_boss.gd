@@ -1,22 +1,24 @@
 extends EnemyBase
 class_name ChargerBoss
 
-enum Phase { SEEKING_LANE, TELEGRAPHING, CHARGING, RECOVERING }
+enum Phase { ROAMING, TELEGRAPHING, CHARGING, RECOVERING }
 
 @export var health_multiplier := 1.0
 @export var speed_multiplier := 1.0
 @export var BULLET: PackedScene
 @export var charge_speed := 340.0
 @export var charge_damage := 2.0
-@export var lane_seek_timeout := 1.4
+@export var roam_duration_min := 5.0
+@export var roam_duration_max := 8.0
 @export var telegraph_duration := 0.75
 @export var charge_duration := 0.55
 @export var recovery_duration := 1.1
 
 @onready var sprite_2d: Sprite2D = $Sprite2D
 
-var _phase := Phase.SEEKING_LANE
+var _phase := Phase.ROAMING
 var _phase_elapsed := 0.0
+var _roam_duration := 6.0
 var _charge_direction := Vector2.RIGHT
 
 func _ready() -> void:
@@ -32,7 +34,7 @@ func _ready() -> void:
 	if contact_hitbox != null:
 		contact_hitbox.damage = charge_damage
 		contact_hitbox.source_faction = "enemy"
-	_enter_phase(Phase.SEEKING_LANE)
+	_enter_phase(Phase.ROAMING)
 
 func _physics_process(delta: float) -> void:
 	var room := get_room()
@@ -46,8 +48,8 @@ func _physics_process(delta: float) -> void:
 
 	_phase_elapsed += delta
 	match _phase:
-		Phase.SEEKING_LANE:
-			_seek_charge_lane(delta, player, room)
+		Phase.ROAMING:
+			_roam_until_charge(delta, room)
 		Phase.TELEGRAPHING:
 			velocity = Vector2.ZERO
 			move_and_slide()
@@ -67,36 +69,26 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector2.ZERO
 			move_and_slide()
 			if _phase_elapsed >= recovery_duration:
-				_enter_phase(Phase.SEEKING_LANE)
+				_enter_phase(Phase.ROAMING)
 
-func _seek_charge_lane(delta: float, player: Player, room: Room) -> void:
+func _roam_until_charge(delta: float, room: Room) -> void:
 	sprite_2d.modulate = Color.WHITE
-	var target := global_position
-	var offset := player.global_position - global_position
-	if absf(offset.x) >= absf(offset.y):
-		target.y = player.global_position.y
-	else:
-		target.x = player.global_position.x
-	target = room.clamp_world_position_to_safe_interior(target)
-	var lane_offset := target - global_position
-	if lane_offset.length() <= 8.0 or _phase_elapsed >= lane_seek_timeout:
-		_charge_direction = global_position.direction_to(player.global_position)
-		if _charge_direction == Vector2.ZERO:
-			_charge_direction = Vector2.RIGHT
-		_enter_phase(Phase.TELEGRAPHING)
-		return
-	velocity = lane_offset.normalized() * maxf(1.0, speed)
+	wander(delta)
 	move_and_slide()
 	global_position = room.clamp_world_position_to_safe_interior(global_position)
 	if get_slide_collision_count() > 0:
+		move_direction = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).normalized()
+	if _phase_elapsed >= _roam_duration:
+		velocity = Vector2.ZERO
 		_enter_phase(Phase.TELEGRAPHING)
 
 func _enter_phase(next_phase: Phase) -> void:
 	_phase = next_phase
 	_phase_elapsed = 0.0
 	match _phase:
-		Phase.SEEKING_LANE:
+		Phase.ROAMING:
 			sprite_2d.modulate = Color.WHITE
+			_roam_duration = randf_range(maxf(0.1, roam_duration_min), maxf(roam_duration_min, roam_duration_max))
 		Phase.TELEGRAPHING:
 			sprite_2d.modulate = Color(1.0, 0.28, 0.12, 1.0)
 		Phase.CHARGING:
@@ -105,5 +97,5 @@ func _enter_phase(next_phase: Phase) -> void:
 			sprite_2d.modulate = Color(0.55, 0.8, 1.0, 1.0)
 
 func get_phase_name() -> StringName:
-	return [&"seeking_lane", &"telegraphing", &"charging", &"recovering"][_phase]
+	return [&"roaming", &"telegraphing", &"charging", &"recovering"][_phase]
 

@@ -1197,3 +1197,9 @@ Cada slice debe dejar el proyecto jugable. La validación debe hacerse manualmen
 ## Hito 4: coherencia de combate / enemigos / infección (2026-10-27)
 
 **Completado en código; validación manual pendiente.** Se dejó una allowlist de siete enemigos completos, se excluyeron sin borrar Charger/Hopper/Mulligan, y se aseguró infección única, feedback compatible con estados, drops/efectos/proyectiles ligados a habitación, expiración y aislamiento entre habitaciones. Smoke económico ampliado, análisis headless, arranque principal y `git diff --check` completados. Consultar el cierre y la lista manual única en [DEMO_PLAN.md](DEMO_PLAN.md). No se inicia trabajo del hito siguiente.
+
+## Seguimiento técnico tras estabilización Godot 4.8 (2026-10-27)
+
+- **Implementado y comprobado:** acotar Patient Zero y las explosiones de BeamSegment a enemigos de la sala propietaria; resolver sala activa mediante el grupo de salas de la escena actual. Ver [DEMO_PLAN.md](DEMO_PLAN.md) para detalle y resultados.
+- **Pendiente de validación manual:** presentación de ataques sin textura y prueba integrada del loop de combate/tienda.
+- **Bloqueado por contenido/decisión:** los sistemas de buff/Infestation indicados en el contexto de mantenimiento no existen en este checkout. Pisos 3–4 ya son recorribles reutilizando las plantillas existentes; crear diseños propios queda para cuando el usuario los aporte.

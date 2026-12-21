@@ -52,3 +52,5 @@ position = Vector2(160, 91)
 navigation_polygon = SubResource("NavigationPolygon_ucf2g")
 
 [node name="Enemies" type="Node2D" parent="." unique_id=1420077364]
+
+[node name="SpawnPoints" type="Node2D" parent="."]

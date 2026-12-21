@@ -3,7 +3,6 @@
 [ext_resource type="Script" uid="uid://cu3xmmkslfke6" path="res://ui/stats_ui.gd" id="1_h0tmb"]
 [ext_resource type="Texture2D" uid="uid://cblvdt55ae71s" path="res://assets/heart_ui_empty.png" id="1_o0f0s"]
 [ext_resource type="Texture2D" uid="uid://b24c6wj3a78a3" path="res://assets/heart_ui_full.png" id="2_h0tmb"]
-[ext_resource type="Resource" uid="uid://dogj0kplr5v1o" path="res://player/player_stats.tres" id="2_upw2t"]
 
 [node name="StatsUI" type="Control" unique_id=2106509227]
 layout_mode = 3
@@ -11,7 +10,6 @@ anchors_preset = 0
 offset_right = 40.0
 offset_bottom = 40.0
 script = ExtResource("1_h0tmb")
-player_stats = ExtResource("2_upw2t")
 
 [node name="EmptyHearts" type="TextureRect" parent="." unique_id=113265168]
 layout_mode = 0
@@ -66,3 +64,26 @@ offset_left = 280.0
 offset_right = 320.0
 offset_bottom = 23.0
 theme_override_font_sizes/font_size = 8
+
+[node name="BulletSpeedLabel" type="Label" parent="." unique_id=2041439935]
+layout_mode = 0
+offset_left = 5.0
+offset_top = 136.0
+offset_right = 45.0
+offset_bottom = 159.0
+theme_override_font_sizes/font_size = 8
+
+[node name="LuckLabel" type="Label" parent="." unique_id=2041439936]
+layout_mode = 0
+offset_left = 5.0
+offset_top = 160.0
+offset_right = 45.0
+offset_bottom = 183.0
+theme_override_font_sizes/font_size = 8
+
+[node name="StatChangePopup" type="Control" parent="." unique_id=2041439937]
+visible = false
+layout_mode = 0
+offset_right = 352.0
+offset_bottom = 184.0
+mouse_filter = 2

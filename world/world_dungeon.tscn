@@ -70,6 +70,9 @@ enabled = true
 [node name="RapperEnemy3" parent="Room3/Enemies" parent_id_path=PackedInt32Array(320607790, 1420077364) index="0" unique_id=321672829 instance=ExtResource("2_52cv3")]
 position = Vector2(264, 136)
 
+[node name="Room3" parent="." unique_id=320607790]
+room_type = 2
+
 [node name="Room4" parent="." unique_id=1925319994 instance=ExtResource("1_52cv3")]
 position = Vector2(352, 0)
 

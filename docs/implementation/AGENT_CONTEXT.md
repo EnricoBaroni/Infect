@@ -1316,3 +1316,18 @@ Priority: Medium
 - Infection is guarded against repeated application, preserves existing effective speed modifiers, and composes with enemy state tint. The one-drop-per-enemy economy remains unchanged.
 - Combat projectiles and related effects follow room ownership and cleanup; target damage is room-constrained, and projectiles have range/lifetime termination. Infection is inherited by bounded fragments.
 - The detailed implementation, command results, and single manual validation list are at the end of [DEMO_PLAN.md](DEMO_PLAN.md). Static/headless verification is not visual gameplay verification.
+
+## Current technical stabilization note
+
+The active demo state remains defined by [DEMO_PLAN.md](DEMO_PLAN.md), including the explicit three-stand shop and probabilistic damage-dealing infection procs; older sections in this document and README that describe the Space-held zero-damage infection shot and the former two-machine gacha are historical. The project targets Godot 4.8. BeamSegment timing, RemoteOrb room ownership, ReturningBlade room cleanup, and the per-frame homing candidate search are covered by the latest focused changes and existing smoke test. Buff and Infestation systems mentioned in a later maintenance request are absent from this checkout; their behavior remains unimplemented rather than inferred.
+
+## Current maintenance follow-up (2026-10-27)
+
+- Patient Zero receives the source Room in the enemy-killed payload and now searches only that room's `Enemies` children during normal gameplay. Its full-scene fallback is retained only for payloads that lack a Room.
+- The existing demo smoke test covers same-room propagation and excludes a closer enemy in another room. The proc's visual readability and gameplay frequency remain pending manual validation.
+- Next safe automated work is limited to investigating concrete failures surfaced by Godot 4.8 or the existing smoke test. Content absent from this checkout and gameplay composition rules remain deferred.
+- Active-room lookup uses the registered `rooms` group, scoped to the current scene; BeamSegment explosions now use the owning room's enemy children. The smoke asserts both contracts.
+- Grass blocks actors and tears on obstacle layer 7 and responds only to player-faction damage. Room clear checks ignore dead/queued enemies. Globin's Nerd transformation is positioned after scene insertion, preserving its correct world position in offset rooms.
+- StatsUI now shows short signed, green/red deltas just to the right of each corresponding stat line after stat recalculation. Positive/negative changes are covered in the smoke; manual visual placement remains pending.
+- Floors 3 and 4 now reuse the configured gacha/combat/boss templates from floors 1 and 2, respectively, and retain Summoner/Artillery. The smoke traverses to floor 4 and confirms floor 5 remains blocked.
+- StatsUI deltas now use 7 px text, softer green/red, and sit closer to the stat value. Charger roams for a randomized 5–8 seconds before each telegraphed charge; manual timing/readability validation is pending.
