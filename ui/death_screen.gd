@@ -16,6 +16,15 @@ func _ready() -> void:
 	hide()
 	EventBus.player_died.connect(_on_player_died)
 	$CenterContainer/VBoxContainer/RestartButton.pressed.connect(_on_restart_pressed)
+	$CenterContainer/VBoxContainer/MainMenuButton.pressed.connect(_on_main_menu_pressed)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or not event is InputEventKey:
+		return
+	var key_event := event as InputEventKey
+	if key_event.pressed and not key_event.echo and (key_event.physical_keycode == KEY_SPACE or key_event.keycode == KEY_SPACE):
+		get_viewport().set_input_as_handled()
+		_on_restart_pressed()
 
 func _on_player_died(payload: Dictionary) -> void:
 	_last_death_payload = payload
@@ -27,3 +36,8 @@ func _on_restart_pressed() -> void:
 	get_tree().paused = false
 	Global.reset_run_state()
 	get_tree().reload_current_scene()
+
+func _on_main_menu_pressed() -> void:
+	get_tree().paused = false
+	Global.reset_run_state()
+	get_tree().change_scene_to_file("res://ui/main_menu.tscn")

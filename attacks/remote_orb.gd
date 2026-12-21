@@ -2,6 +2,7 @@ extends Node2D
 class_name RemoteOrb
 
 @onready var hitbox: Hitbox = $Hitbox
+@onready var sprite: Sprite2D = $Sprite2D
 
 var _control_direction: Vector2 = Vector2.RIGHT
 var _velocity: Vector2 = Vector2.ZERO
@@ -85,6 +86,8 @@ func _physics_process(delta: float) -> void:
 	current_direction = current_direction.lerp(_control_direction, clamp(_turn_rate * delta, 0.0, 1.0)).normalized()
 	_velocity = current_direction * _speed
 	global_position += _velocity * delta
+	var pulse := 1.15 + sin(_age * 7.0) * 0.1
+	sprite.scale = Vector2.ONE * pulse
 
 	_apply_contact_damage(delta)
 

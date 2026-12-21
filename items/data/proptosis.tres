@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="ItemData" format=3]
 
 [ext_resource type="Script" path="res://items/data/item_data.gd" id="item"]
+[ext_resource type="Texture2D" path="res://assets/items/icons/proptosis.png" id="icon"]
 [ext_resource type="Script" path="res://items/effects/effect_data.gd" id="effect_base"]
 [ext_resource type="Script" path="res://items/effects/proptosis_effect.gd" id="proptosis"]
 
@@ -15,6 +16,7 @@ transition_distance = 120.0
 
 [resource]
 script = ExtResource("item")
+icon = ExtResource("icon")
 id = "proptosis"
 name = "Proptosis"
 description = "Tears start large and powerful, then shrink and lose damage with distance."

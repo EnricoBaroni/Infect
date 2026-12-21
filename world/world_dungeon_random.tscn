@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" uid="uid://bx3k7m2eap1qn" path="res://ui/death_screen.tscn" id="8_dscr1"]
 [ext_resource type="PackedScene" uid="uid://cdebugmenu001" path="res://ui/debug_menu.tscn" id="9_dbgm1"]
 [ext_resource type="Script" path="res://world/floor_configuration.gd" id="14_floorconfig"]
+[ext_resource type="PackedScene" path="res://ui/floor_hud.tscn" id="15_floorhud"]
 
 [node name="WorldDungeonRandom" type="Node2D" unique_id=1040047387]
 script = ExtResource("1_j3r7m")
@@ -37,3 +38,5 @@ position_smoothing_speed = 50.0
 [node name="DeathScreen" parent="." unique_id=10660148 instance=ExtResource("8_dscr1")]
 
 [node name="DebugMenu" parent="." unique_id=1684574460 instance=ExtResource("9_dbgm1")]
+
+[node name="FloorHud" parent="." instance=ExtResource("15_floorhud")]

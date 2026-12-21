@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://xxv6i8qesrlj"
+
+[deps]
+
+files=["res://docs/implementation/ITEM_CATALOG.Name.translation", "res://docs/implementation/ITEM_CATALOG.Description.translation", "res://docs/implementation/ITEM_CATALOG.Category.translation", "res://docs/implementation/ITEM_CATALOG.PoolTags.translation", "res://docs/implementation/ITEM_CATALOG.Availability.translation", "res://docs/implementation/ITEM_CATALOG.Implementation.translation", "res://docs/implementation/ITEM_CATALOG.Resource.translation", "res://docs/implementation/ITEM_CATALOG.Icon.translation"]
+
+source_file="res://docs/implementation/ITEM_CATALOG.csv"
+dest_files=["res://docs/implementation/ITEM_CATALOG.Name.translation", "res://docs/implementation/ITEM_CATALOG.Description.translation", "res://docs/implementation/ITEM_CATALOG.Category.translation", "res://docs/implementation/ITEM_CATALOG.PoolTags.translation", "res://docs/implementation/ITEM_CATALOG.Availability.translation", "res://docs/implementation/ITEM_CATALOG.Implementation.translation", "res://docs/implementation/ITEM_CATALOG.Resource.translation", "res://docs/implementation/ITEM_CATALOG.Icon.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

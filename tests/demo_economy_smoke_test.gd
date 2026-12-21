@@ -9,11 +9,43 @@ func _run() -> void:
 	get_tree().root.add_child.call_deferred(player)
 	await get_tree().process_frame
 	assert(player.stats.max_health == 3.0 and player.stats.health == 3.0, "Player should start with three health.")
+	assert(is_equal_approx(player.blink_animation_player.get_animation("blink").length, 0.8), "Player hurt invulnerability should last slightly longer, for 0.8 seconds.")
+	var invulnerability_hit := Hitbox.new()
+	invulnerability_hit.damage = 1.0
+	player.take_hit(invulnerability_hit)
+	assert(player.stats.health == 2.0 and player.is_invulnerable(), "The first hit should damage the player and start invulnerability.")
+	player.take_hit(invulnerability_hit)
+	assert(player.stats.health == 2.0, "Repeated damage during invulnerability must not remove another health point.")
+	player.stats.health = 3.0
+	await get_tree().create_timer(Player.INVULNERABILITY_DURATION + 0.2).timeout
+	assert(not player.is_invulnerable(), "Player invulnerability should end after its configured window.")
+	invulnerability_hit.free()
 	assert(Global.drops == 8, "Run should start with eight DNA.")
+	for attack_scene_path in ["res://attacks/returning_blade.tscn", "res://attacks/remote_orb.tscn", "res://attacks/orbit_shot.tscn", "res://attacks/expanding_ring.tscn", "res://attacks/lob_burst_projectile.tscn"]:
+		var visual_scene := load(attack_scene_path) as PackedScene
+		var visual_instance := visual_scene.instantiate()
+		var attack_sprite := visual_instance.get_node("Sprite2D") as Sprite2D
+		assert(attack_sprite.texture != null and attack_sprite.texture.get_width() > 0, "%s should have an assigned projectile visual." % attack_scene_path)
+		visual_instance.free()
+	var bullet_visual := (load("res://attacks/bullet.tscn") as PackedScene).instantiate() as Area2D
+	var bullet_frames := (bullet_visual.get_node("AnimatedSprite2D") as AnimatedSprite2D).sprite_frames
+	assert(bullet_frames.has_animation("default"), "Tears should retain the original base projectile animation.")
+	bullet_visual.free()
+	var floor_four_visual := (load("res://enemies/baby_plum_boss.tscn") as PackedScene).instantiate() as Node2D
+	assert((floor_four_visual.get_node("Sprite2D") as Sprite2D).texture.resource_path.ends_with("baby_plum_animation.png"), "The floor-four boss should use the extracted Baby Plum animation sheet.")
+	assert((floor_four_visual.get_node("Sprite2D") as Sprite2D).hframes == 8, "Baby Plum should cycle the authored eight-frame idle row.")
+	floor_four_visual.free()
+	var exit_visual := (load("res://world/floor_transition.tscn") as PackedScene).instantiate() as Node2D
+	assert((exit_visual.get_node("Marker") as Sprite2D).texture.resource_path.ends_with("trapdoor_corpse_big.png"), "Floor exits should use the Isaac-style trapdoor.")
+	exit_visual.free()
 	var stats_ui := (load("res://ui/stats_ui.tscn") as PackedScene).instantiate()
 	get_tree().root.add_child(stats_ui)
 	await get_tree().process_frame
 	var full_hearts := stats_ui.get_node("FullHearts") as TextureRect
+	var catalog_ids := ["blood_clot", "cat_o_nine_tails", "contagious_shot", "crickets_body", "green_bounty", "growth_hormones", "lab_coupon", "lord_of_the_pit", "patient_zero", "proptosis", "roid_rage", "rubber_cement", "screw", "soy_milk", "spoon_bender", "steam_sale", "twenty_twenty"]
+	for item_id: String in catalog_ids:
+		var catalog_item := load("res://items/data/%s.tres" % item_id) as ItemData
+		assert(catalog_item != null and catalog_item.icon != null, "Every active item should load its assigned HUD icon: %s." % item_id)
 	assert(is_equal_approx(full_hearts.size.x, 45.0), "HUD should bind the live player and show three starting health.")
 	player.stats.health = 2.0
 	assert(is_equal_approx(full_hearts.size.x, 30.0), "HUD hearts should update when player health decreases.")
@@ -34,6 +66,8 @@ func _run() -> void:
 		adaptation_items.append(adaptation)
 		player.inventory.add_passive_item(adaptation)
 	assert(player.stats.damage > starting_stats.damage and player.stats.move_speed > starting_stats.move_speed and player.stats.fire_rate < starting_stats.fire_rate and player.stats.bullet_speed > starting_stats.bullet_speed, "All five adaptation effects should apply through stat recalculation.")
+	var item_icons := stats_ui.get_node("AcquiredItemIcons") as Control
+	assert(item_icons.get_child_count() == 1 and (item_icons.get_child(0) as VBoxContainer).get_child_count() == 5, "Acquired item icons should stack vertically in the rightmost HUD column.")
 	var stat_change_popup := stats_ui.get_node("StatChangePopup") as Control
 	assert(stat_change_popup.visible and not stat_change_popup.get_children().is_empty(), "A stat-changing item should show a temporary HUD delta popup.")
 	var positive_stat_label := stat_change_popup.get_child(0) as Label
@@ -41,7 +75,19 @@ func _run() -> void:
 	player.stat_evaluation.recalculate()
 	for adaptation in adaptation_items:
 		player.inventory.remove_passive_item(adaptation)
+	assert(item_icons.get_child_count() == 0, "Removed items should leave the acquired-item HUD list.")
 	assert(is_equal_approx(player.stats.damage, starting_stats.damage) and is_equal_approx(player.stats.move_speed, starting_stats.move_speed) and is_equal_approx(player.stats.fire_rate, starting_stats.fire_rate) and is_equal_approx(player.stats.bullet_speed, starting_stats.bullet_speed), "Removing adaptations should restore base stats without accumulated modifiers.")
+	var icon_test_item := load("res://items/data/blood_clot.tres") as ItemData
+	for icon_index in range(17):
+		player.inventory.add_passive_item(icon_test_item)
+	assert(item_icons.get_child_count() == 3, "The acquired-item HUD should create a new column after every six icons.")
+	assert((item_icons.get_child(0) as VBoxContainer).get_child_count() == 6 and (item_icons.get_child(1) as VBoxContainer).get_child_count() == 6 and (item_icons.get_child(2) as VBoxContainer).get_child_count() == 5, "All 17 icons should stay within three compact columns.")
+	assert((item_icons.get_child(0) as Control).position.x > (item_icons.get_child(1) as Control).position.x and (item_icons.get_child(1) as Control).position.x > (item_icons.get_child(2) as Control).position.x, "Additional item columns should grow leftward toward the screen center.")
+	for icon_column: VBoxContainer in item_icons.get_children():
+		assert(icon_column.position.x >= 0.0 and icon_column.position.x + 11.0 <= get_viewport().get_visible_rect().size.x and icon_column.position.y + icon_column.size.y <= get_viewport().get_visible_rect().size.y, "Every acquired-item column should remain inside the viewport.")
+	for icon_index in range(17):
+		player.inventory.remove_passive_item(icon_test_item)
+	assert(item_icons.get_child_count() == 0, "The multi-column item display should clear when its inventory items are removed.")
 	var negative_stat_label := stat_change_popup.get_child(0) as Label
 	assert(negative_stat_label.text.contains("-") and negative_stat_label.position.x > stats_ui.get_node("DamageLabel").position.x and negative_stat_label.get_theme_color("font_color").r > negative_stat_label.get_theme_color("font_color").g, "Negative stat deltas should appear beside the matching stat in red.")
 	stats_ui.queue_free()
@@ -252,11 +298,12 @@ func _run() -> void:
 	var floor_four := load("res://world/floor_configurations/floor_04.tres") as FloorConfiguration
 	assert(floor_one.room_family_id == &"family_one" and floor_two.room_family_id == &"family_one" and floor_one.has_content(4) and floor_two.has_content(4), "Floors one and two should explicitly use the configured first family.")
 	assert(floor_one.boss_scene.resource_path == "res://enemies/rapper_enemy.tscn" and floor_two.boss_scene.resource_path == "res://enemies/charger_boss.tscn", "Floors one and two should explicitly register Rapper and Charger Boss.")
-	assert(floor_three.room_family_id == &"family_one" and floor_four.room_family_id == &"family_one" and floor_three.boss_scene.resource_path == "res://enemies/summoner_boss.tscn" and floor_four.boss_scene.resource_path == "res://enemies/artillery_boss.tscn" and floor_three.has_content(4) and floor_four.has_content(4), "Floors three and four should reuse the configured room templates while keeping their selected bosses.")
+	assert(floor_three.room_family_id == &"family_one" and floor_four.room_family_id == &"family_one" and floor_three.boss_scene.resource_path == "res://enemies/summoner_boss.tscn" and floor_four.boss_scene.resource_path == "res://enemies/baby_plum_boss.tscn" and floor_three.has_content(4) and floor_four.has_content(4), "Floors three and four should reuse the configured room templates while keeping Summoner and Baby Plum.")
 	var charger_boss := floor_two.boss_scene.instantiate() as ChargerBoss
 	var summoner_boss := floor_three.boss_scene.instantiate() as SummonerBoss
 	var artillery_boss := floor_four.boss_scene.instantiate() as ArtilleryBoss
 	assert(charger_boss != null and summoner_boss != null and summoner_boss.max_simultaneous_minions == 3 and artillery_boss.get_pattern_directions(Vector2.RIGHT, false).size() == 3 and artillery_boss.get_pattern_directions(Vector2.RIGHT, true).size() == 3, "All new boss scenes should load with configured behavior and bounded attack patterns.")
+	assert(charger_boss.roam_duration_min < 5.0 and charger_boss.roam_duration_max < 8.0, "Charger should enter its charges somewhat more often than before.")
 	assert(not artillery_boss.get_pattern_directions(Vector2.RIGHT, false)[0].is_equal_approx(artillery_boss.get_pattern_directions(Vector2.RIGHT, true)[0]), "Artillery's concentrated and spread attacks should use distinct directed fans.")
 	charger_boss.free()
 	summoner_boss.free()
@@ -330,17 +377,69 @@ func _run() -> void:
 		enemy_body.free()
 	assert(roster_paths == ["bat_enemy.tscn", "bully_enemy.tscn", "globin_enemy.tscn", "host_enemy.tscn", "nerd_enemy.tscn", "pooter_enemy.tscn", "rapper_enemy.tscn"], "The normal demo roster should be an explicit list of complete existing enemy scenes.")
 	assert(not roster_paths.has("hopper_enemy.tscn") and load("res://enemies/hopper_enemy.tscn") is PackedScene, "Incomplete Hopper behavior should be excluded without deleting its scene.")
-	Global.floor_number = 2
+	Global.floor_number = 1
 	Global.drops = 17
 	get_tree().current_scene.add_child(dungeon)
 	await get_tree().process_frame
-	assert(dungeon.advance_to_next_floor() and Global.floor_number == 3 and Global.drops == 17, "Floor two should advance to the now-configured floor three without spending DNA.")
-	await get_tree().process_frame
-	assert(dungeon._generated_rooms.size() == 6 and dungeon._generated_rooms.back().enemies.get_child(0).scene_file_path == "res://enemies/summoner_boss.tscn", "Floor three should generate four combat rooms and its configured Summoner boss.")
-	assert(dungeon.advance_to_next_floor() and Global.floor_number == 4 and Global.drops == 17, "Floor three should advance to floor four while retaining DNA.")
-	await get_tree().process_frame
-	assert(dungeon._generated_rooms.size() == 6 and dungeon._generated_rooms.back().enemies.get_child(0).scene_file_path == "res://enemies/artillery_boss.tscn", "Floor four should generate four combat rooms and its configured Artillery boss.")
-	assert(not dungeon.advance_to_next_floor() and Global.floor_number == 4 and Global.drops == 17, "Advancing beyond the configured fourth floor should remain blocked without resetting DNA.")
+	var floor_hud := dungeon.get_node("FloorHud") as FloorHud
+	assert(floor_hud != null and FileAccess.get_file_as_string("res://project.godot").contains("run/main_scene=\"res://ui/main_menu.tscn\""), "The project should start at its menu and the generated dungeon should include the floor HUD.")
+	floor_hud._process(0.1)
+	assert(floor_hud.get_node_or_null("FloorHudScreen/FloorLabel") == null, "The floor number should not be shown during normal gameplay.")
+	var minimap := floor_hud.get_node("FloorHudScreen/FloorMiniMap") as FloorMiniMap
+	assert(minimap.position.y == 6.0 and minimap.position.x > get_viewport().get_visible_rect().size.x * 0.5, "The minimap should sit in the upper-right corner.")
+	var initial_map_data := dungeon.get_minimap_room_data()
+	assert(initial_map_data.size() == 6 and bool(initial_map_data[0]["current"]) and bool(initial_map_data[0]["visible"]) and bool(initial_map_data[1]["visible"]) and not bool(initial_map_data[2]["visible"]), "The minimap should show the current room and reveal the next room ahead.")
+	dungeon._activate_room(dungeon._generated_rooms[1])
+	var advanced_map_data := dungeon.get_minimap_room_data()
+	assert(bool(advanced_map_data[1]["current"]) and bool(advanced_map_data[2]["visible"]) and not bool(advanced_map_data[3]["visible"]), "Entering a room should reveal its next neighbor on the minimap.")
+	dungeon._activate_room(dungeon._generated_rooms[0])
+	var map_boss_room: Room = dungeon._generated_rooms.back() as Room
+	dungeon._activate_room(map_boss_room)
+	floor_hud._process(0.1)
+	assert(floor_hud.get_node("FloorHudScreen/BossHealthBar").visible and floor_hud.get_node("FloorHudScreen/BossName").text == "RAPPER", "The active boss room should display the boss health bar and name.")
+	var map_boss := map_boss_room.enemies.get_child(0) as EnemyBase
+	var boss_health_before := map_boss.stats.health
+	map_boss.stats.health -= 1.0
+	assert((floor_hud.get_node("FloorHudScreen/BossHealthBar") as ProgressBar).value == boss_health_before - 1.0, "The boss health bar should follow the boss Stats signal.")
+	dungeon._activate_room(dungeon._generated_rooms[0])
+	floor_hud._process(0.1)
+	assert(not (floor_hud.get_node("FloorHudScreen/BossHealthBar") as ProgressBar).visible, "The boss health bar should hide outside the boss room.")
+	var pause_menu := dungeon.get_node("Pauser/PauseMenu") as PauseMenu
+	pause_menu.set_floor_number(Global.floor_number)
+	assert(pause_menu.get_node("CenterContainer/Panel/Margin/VBox/Title").text == "PAUSED · FLOOR 1", "The floor number should be visible in the pause menu.")
+	var master_bus := AudioServer.get_bus_index("Master")
+	var original_master_volume := AudioServer.get_bus_volume_db(master_bus)
+	pause_menu.call("_set_master_volume", 0.4)
+	assert(is_equal_approx(AudioServer.get_bus_volume_db(master_bus), linear_to_db(0.4)), "Pause options should adjust master volume.")
+	pause_menu.call("_set_master_volume", db_to_linear(original_master_volume))
+	pause_menu.show()
+	get_tree().paused = true
+	pause_menu.get_node("CenterContainer/Panel/Margin/VBox/ContinueButton").emit_signal("pressed")
+	assert(not get_tree().paused and not pause_menu.visible, "Continue should close the pause panel and resume gameplay.")
+	var persistent_player := dungeon.get_node("Player") as Player
+	assert(persistent_player != null, "The active run should have a player before floor-cycle tests.")
+	var persistence_item := (load("res://items/data/blood_clot.tres") as ItemData).duplicate(true) as ItemData
+	persistent_player.inventory.add_passive_item(persistence_item)
+	persistent_player.stats.health = 2.0
+	var persistent_damage := persistent_player.stats.damage
+	var persistent_inventory_size := persistent_player.inventory.passive_items.size()
+	var run_generation := Global.run_state_generation
+	var expected_bosses := ["res://enemies/rapper_enemy.tscn", "res://enemies/charger_boss.tscn", "res://enemies/summoner_boss.tscn", "res://enemies/baby_plum_boss.tscn", "res://enemies/rapper_enemy.tscn", "res://enemies/charger_boss.tscn", "res://enemies/summoner_boss.tscn", "res://enemies/baby_plum_boss.tscn", "res://enemies/rapper_enemy.tscn"]
+	for next_depth in range(2, 10):
+		var previous_rooms: Array[Room] = dungeon._generated_rooms.duplicate()
+		assert(dungeon.advance_to_next_floor() and Global.floor_number == next_depth and Global.drops == 17, "Floor depth %d should advance while retaining DNA." % next_depth)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		for previous_room in previous_rooms:
+			assert(not is_instance_valid(previous_room) or not previous_room.active, "Previous floor rooms should be deactivated and removed during transition.")
+		var config_index := ((next_depth - 1) % 4) + 1
+		var expected_boss_path: String = expected_bosses[config_index - 1]
+		assert(dungeon._generated_rooms.size() == 6 and dungeon._generated_rooms.back().enemies.get_child(0).scene_file_path == expected_boss_path, "Depth %d should generate cycle slot %d and its configured boss." % [next_depth, config_index])
+		assert(dungeon._generated_rooms[0].name.begins_with("Floor_%02d_" % next_depth), "Generated room identity should show actual floor depth, not the cycle slot.")
+		if next_depth == 5:
+			assert(dungeon.get_node("Player") == persistent_player and persistent_player.inventory.passive_items.size() == persistent_inventory_size and persistent_player.inventory.has_passive_item(persistence_item), "Floor four to five must preserve the player instance and inventory.")
+			assert(is_equal_approx(persistent_player.stats.damage, persistent_damage) and is_equal_approx(persistent_player.stats.health, 2.0) and Global.run_state_generation == run_generation, "Floor four to five must preserve player stats, health and run generation without resetting the run.")
+			assert(Global.shop_prices == [3, 5, 8], "A new cycle should reset only per-floor shop prices.")
 	dungeon.queue_free()
 	await get_tree().process_frame
 	Global.floor_number = 2
@@ -431,6 +530,9 @@ func _run() -> void:
 	assert(death_test_room.enemies.get_child_count() == 1 and death_test_room.enemies.get_child(0).scene_file_path == "res://enemies/nerd_enemy.tscn", "The black Globin intentionally transforms into a Nerd on death, so the room correctly remains uncleared.")
 	var transformed_nerd := death_test_room.enemies.get_child(0) as EnemyBase
 	assert(transformed_nerd.global_position.is_equal_approx(globin_world_position), "Globin's transformed Nerd should stay at the Globin's world position in an offset room.")
+	assert(transformed_nerd.is_spawn_invulnerable(), "The enemy spawned by Globin should receive a short spawn-invulnerability window.")
+	await get_tree().create_timer(0.7).timeout
+	assert(not transformed_nerd.is_spawn_invulnerable(), "Spawn invulnerability should expire so the transformed enemy can be defeated normally.")
 	transformed_nerd.hurtbox.hurt.emit(lethal_player_hit)
 	await get_tree().process_frame
 	death_test_room.call("_process", 0.0)

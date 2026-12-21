@@ -16,6 +16,7 @@ var infected := false
 var infection_state = InfectionState.new()
 var speed := 0.0
 var _dead := false
+var _spawn_invulnerable_until_msec := 0
 var _status_states: Dictionary[String, Dictionary] = {}
 var _status_runtime_timer: Timer
 
@@ -102,8 +103,12 @@ func spawn_enemy_on_death(
 	var spawn_position := global_position
 	get_parent().add_child(spawned_enemy)
 	spawned_enemy.global_position = spawn_position
+	if spawned_enemy is EnemyBase:
+		(spawned_enemy as EnemyBase).grant_spawn_invulnerability(0.65)
 
 func take_hit(other_hitbox: Hitbox) -> void:
+	if is_spawn_invulnerable():
+		return
 	var hit_effect_instance: Node = HIT_EFFECT.instantiate()
 	assert(hit_effect_instance != null, "HIT_EFFECT.instantiate() returned null.")
 	var hit_effect := hit_effect_instance as Node2D
@@ -129,6 +134,12 @@ func take_hit(other_hitbox: Hitbox) -> void:
 		if other_hitbox.source_is_projectile:
 			EventBus.emit_projectile_hit(hit_payload)
 	on_hit(other_hitbox)
+
+func grant_spawn_invulnerability(duration: float) -> void:
+	_spawn_invulnerable_until_msec = Time.get_ticks_msec() + int(maxf(0.0, duration) * 1000.0)
+
+func is_spawn_invulnerable() -> bool:
+	return Time.get_ticks_msec() < _spawn_invulnerable_until_msec
 
 func infect() -> void:
 	if infection_state.is_infected:

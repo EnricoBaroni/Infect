@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="ItemData" format=3]
 
 [ext_resource type="Script" path="res://items/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/icons/crickets_body.png" id="icon"]
 [ext_resource type="Script" path="res://items/effects/effect_data.gd" id="1_effect"]
 [ext_resource type="Script" path="res://items/effects/fracture_on_hit_effect.gd" id="2"]
 [ext_resource type="Script" path="res://items/effects/damage_up_effect.gd" id="3"]
@@ -22,6 +23,7 @@ amount = 0.45
 
 [resource]
 script = ExtResource("1")
+icon = ExtResource("icon")
 id = "crickets_body"
 name = "Cricket's Body"
 description = "Tears burst into extra shards."

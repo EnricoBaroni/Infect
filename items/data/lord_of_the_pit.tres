@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="ItemData" format=3]
 
 [ext_resource type="Script" path="res://items/data/item_data.gd" id="item"]
+[ext_resource type="Texture2D" path="res://assets/items/icons/lord_of_the_pit.png" id="icon"]
 [ext_resource type="Script" path="res://items/effects/effect_data.gd" id="effect_base"]
 [ext_resource type="Script" path="res://items/effects/lord_of_the_pit_effect.gd" id="lord_of_the_pit"]
 
@@ -10,6 +11,7 @@ script = ExtResource("lord_of_the_pit")
 
 [resource]
 script = ExtResource("item")
+icon = ExtResource("icon")
 id = "lord_of_the_pit"
 name = "Lord of the Pit"
 description = "Pass through bushes and grass."

@@ -3,7 +3,7 @@
 [ext_resource type="PackedScene" path="res://enemies/rapper_enemy.tscn" id="1_base"]
 [ext_resource type="Script" path="res://enemies/charger_boss.gd" id="2_boss"]
 [ext_resource type="Script" path="res://system/stats.gd" id="3_stats"]
-[ext_resource type="Texture2D" path="res://assets/Enemies/CHARGER.png" id="4_texture"]
+[ext_resource type="Texture2D" path="res://assets/references/isaac/bosses/delirium_forms_spritesheet.png" id="4_texture"]
 
 [sub_resource type="Resource" id="BossStats"]
 script = ExtResource("3_stats")
@@ -19,8 +19,8 @@ stats = SubResource("BossStats")
 [node name="Sprite2D" parent="." index="0"]
 scale = Vector2(0.72, 0.72)
 texture = ExtResource("4_texture")
-hframes = 4
-vframes = 4
+hframes = 8
+vframes = 7
 modulate = Color(1, 0.72, 0.32, 1)
 
 [node name="AnimationTree" parent="." index="4"]

@@ -28,6 +28,7 @@ func _ready() -> void:
 		$AttackTimer.stop()
 
 func _physics_process(delta: float) -> void:
+	sprite_2d.frame = int(Time.get_ticks_msec() / 150) % 8
 	var room := get_room()
 	if room == null or not room.active or _dead:
 		return

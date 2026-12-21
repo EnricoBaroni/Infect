@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="ItemData" format=3]
 
 [ext_resource type="Script" path="res://items/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/icons/contagious_shot.png" id="icon"]
 [ext_resource type="Script" path="res://items/effects/effect_data.gd" id="effect"]
 [ext_resource type="Script" path="res://items/effects/contagious_shot_effect.gd" id="contagious"]
 
@@ -11,6 +12,7 @@ extra_infection_targets = 1
 
 [resource]
 script = ExtResource("1")
+icon = ExtResource("icon")
 id = "contagious_shot"
 name = "Contagious Shot"
 description = "Infection procs let a projectile continue through one additional enemy."

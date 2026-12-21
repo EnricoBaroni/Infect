@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="ItemData" format=3]
 
 [ext_resource type="Script" path="res://items/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/icons/lab_coupon.png" id="icon"]
 [ext_resource type="Script" path="res://items/effects/effect_data.gd" id="effect"]
 [ext_resource type="Script" path="res://items/effects/lab_coupon_effect.gd" id="coupon"]
 
@@ -10,6 +11,7 @@ script = ExtResource("coupon")
 
 [resource]
 script = ExtResource("1")
+icon = ExtResource("icon")
 id = "lab_coupon"
 name = "Lab Coupon"
 description = "Discounts one shop offer by 1 DNA on each plant."

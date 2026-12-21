@@ -8,8 +8,8 @@ enum Phase { ROAMING, TELEGRAPHING, CHARGING, RECOVERING }
 @export var BULLET: PackedScene
 @export var charge_speed := 340.0
 @export var charge_damage := 2.0
-@export var roam_duration_min := 5.0
-@export var roam_duration_max := 8.0
+@export var roam_duration_min := 4.0
+@export var roam_duration_max := 6.5
 @export var telegraph_duration := 0.75
 @export var charge_duration := 0.55
 @export var recovery_duration := 1.1
@@ -37,6 +37,7 @@ func _ready() -> void:
 	_enter_phase(Phase.ROAMING)
 
 func _physics_process(delta: float) -> void:
+	sprite_2d.frame = int(Time.get_ticks_msec() / 120) % 8
 	var room := get_room()
 	if room == null or not room.active or _dead:
 		return

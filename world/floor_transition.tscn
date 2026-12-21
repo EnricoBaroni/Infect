@@ -1,6 +1,8 @@
-[gd_scene format=3 uid="uid://bhv4d07v5pki8"]
+[gd_scene load_steps=2 format=3 uid="uid://bhv4d07v5pki8"]
 
 [ext_resource type="Script" path="res://world/floor_transition.gd" id="1_6dtq0"]
+
+[ext_resource type="Texture2D" path="res://assets/references/isaac/doors/trapdoor_corpse_big.png" id="2_trapdoor"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_6dtq0"]
 radius = 14.0
@@ -13,6 +15,6 @@ script = ExtResource("1_6dtq0")
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("CircleShape2D_6dtq0")
 
-[node name="Marker" type="Polygon2D" parent="."]
-color = Color(0.2, 1, 0.4, 0.5)
-polygon = PackedVector2Array(-14, 0, 0, -14, 14, 0, 0, 14)
+[node name="Marker" type="Sprite2D" parent="."]
+texture = ExtResource("2_trapdoor")
+scale = Vector2(0.35, 0.35)

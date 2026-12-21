@@ -3,6 +3,8 @@
 [ext_resource type="Script" path="res://attacks/returning_blade.gd" id="1_script"]
 [ext_resource type="Script" path="res://system/hitbox.gd" id="2_hitbox"]
 
+[ext_resource type="Texture2D" path="res://assets/references/isaac/tears/scythe_tears.png" id="3_tex"]
+
 [sub_resource type="CircleShape2D" id="CircleShape2D_blade"]
 radius = 8.0
 
@@ -10,8 +12,11 @@ radius = 8.0
 script = ExtResource("1_script")
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
+texture = ExtResource("3_tex")
+region_enabled = true
+region_rect = Rect2(0, 0, 128, 128)
 modulate = Color(0.92, 0.84, 0.78, 1)
-scale = Vector2(0.5, 2.0)
+scale = Vector2(0.25, 0.25)
 
 [node name="Hitbox" type="Area2D" parent="."]
 collision_layer = 16

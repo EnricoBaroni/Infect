@@ -1,5 +1,7 @@
 # Infect demo implementation plan
 
+> **Prioridad documental:** la sección final “Estado actual y nuevo HUD/pausa” es la actualización más reciente y prevalece sobre cualquier nota anterior que diga que los pisos 3–4 están bloqueados, que el cuarto jefe es Artillery sin apariencia Baby Plum, que no hay iconos o que el flujo arranca directamente en la sala. El historial de hitos se conserva debajo.
+
 ## Current milestone: combat, DNA economy, shop, and basic pools
 
 **Status: implemented and headless smoke-tested; visual gameplay validation remains pending.**
@@ -330,3 +332,58 @@ La recuperación queda limitada a restaurar integridad y ejecutar estas comproba
 - **Implementado:** los deltas del HUD usan fuente de 7 px, colores menos saturados y se colocan más cerca del área numérica de la estadística.
 - **Implementado:** Charger ahora deambula durante un intervalo aleatorio de 5–8 s antes de telegrafiar y cargar; mantiene la señal, la carga limitada y la recuperación existentes.
 - **Pendiente de gameplay validado:** revisar visualmente la alineación/contraste de los deltas y confirmar que el nuevo ritmo del Charger se siente ocasional y que su deambular se mantiene dentro de la sala. No se ejecutó Godot ni el smoke en este cambio.
+
+## Integración inicial de referencias visuales (2026-10-27)
+
+- Cinco escenas de ataque ahora tienen sprites de región asignados desde las hojas de referencia; ExpandingRing usa una textura SVG de anillo propio para evitar deformar una lágrima. Las escenas conservan sus scripts y colisiones.
+- Charger y el jefe configurado para planta 4 usan hojas de Delirium y Baby Plum; se animan los primeros ocho frames de la primera fila. La hoja de Baby Plum se recortó a su región de animación 512×448 para excluir título y retrato grande. Baby Plum conserva el patrón de ataque Artillery.
+- RemoteOrb pulsa su escala, OrbitShot rota visualmente y LobBurstProjectile crece durante el vuelo. ReturningBlade rota con su lógica existente y ExpandingRing escala un anillo dedicado. No se altera daño, movimiento ni colisiones.
+- FloorTransition muestra la trampilla de cadáver. El catálogo se generó desde 17 recursos `ItemData`; los 17 están en las allowlists activas de las tres tiendas.
+- Importación headless y smoke existentes pasan. Validación visual pendiente. La hoja `door_01_normaldoor.png` contiene piezas de montaje, no una puerta completa compatible con el atlas y regiones actuales, así que las puertas estándar conservan su recurso probado; se preservan las variantes especiales no usadas por el generador. Poop no se integra porque actualmente no hay un prop destructible compatible en las salas.
+
+## Regresiones visuales y pisos endless (2026-10-27)
+
+- `attacks/bullet.tscn` recuperó su SpriteFrames original de tres AtlasTexture de `assets/tears.png`; se retiraron las referencias externas Mysterious Liquid/Cupid's Arrow del recurso crítico. `bullet.gd` mantiene el tinte verde y el infection_power sin seleccionar una animación externa. Godot 4.8 vuelve a importar y arrancar sin el error Busy.
+- `world/door.tscn` conserva el atlas, las regiones y la configuración open/closed que ya usaba antes de la referencia visual experimental. El recurso de sprites de puerta de Isaac permanece en assets de referencia.
+- La profundidad `Global.floor_number` ahora es ilimitada; `WorldDungeonRandom.get_floor_configuration_index()` mapea cíclicamente los slots 1–4. Profundidad 5 usa slot 1 y profundidad 9 vuelve a slot 1. La identidad de las rooms conserva la profundidad real.
+- La transición mantiene el mismo jugador, inventario, salud, estadísticas, ADN y run_state_generation. Solo reinicia economía/ofertas por planta y limpia/desactiva salas anteriores. DeathScreen sigue siendo el único flujo que llama `Global.reset_run_state()`.
+- El smoke recorre profundidades 2–9, comprueba los jefes por slot, conserva un item/estadísticas al pasar de 4 a 5 y comprueba la limpieza de salas anteriores.
+- Pendiente: prueba interactiva de varios ciclos completos y revisión visual en ventana. El smoke es gameplay lógico headless, no verificación visual.
+
+## Estado actual y nuevo HUD/pausa
+
+**Implementado y validado con importación, arranque headless y smoke; validación visual/jugando pendiente.**
+
+- `project.godot` inicia en `ui/main_menu.tscn`; `START RUN` abre la escena activa `world/world_dungeon_random.tscn`. La ruta de gachapón y el dungeon manual permanecen como recursos históricos.
+- `ui/floor_hud.tscn` muestra profundidad, minimapa lineal y barra/nombre del jefe. El mapa muestra el cuarto actual y el siguiente por descubrir, retiene el avance descubierto, y distingue salas visitadas y posición actual. El estado se reinicia al generar la siguiente planta.
+- La barra lee `Stats.health`/`max_health` del jefe activo en la sala de boss y desaparece al salir o despejarla.
+- Escape muestra una pausa con Continue, Restart Run, Main Menu y control del volumen maestro. Escape o Continue reanudan. La pantalla de muerte permite reiniciar con Space además del botón; también permite volver al menú.
+- Los 17 recursos activos tienen iconos recortados de la hoja de misceláneos. `StatsUI` organiza las adquisiciones en columnas de ocho iconos, creciendo hacia el centro y recalculando el anclaje horizontal según el viewport.
+- El bloqueo de daño del jugador se aplica en `Player.take_hit()` durante 0,8 s, además de la animación que deshabilita temporalmente su hurtbox. El smoke llama la ruta repetidamente y comprueba que un segundo impacto dentro de la ventana no reduce salud.
+- El smoke cubre main-menu configuration, minimapa con revelado incremental, nombre/barra de Rapper que sigue su Stats signal y ocultado fuera de la sala de boss, además de la organización en columnas.
+
+### Archivos principales
+
+- Menú/flujo: `project.godot`, `ui/main_menu.gd`, `ui/main_menu.tscn`, `ui/pauser.gd`, `ui/pause_menu.gd`, `ui/pause_menu.tscn`, `ui/death_screen.gd`, `ui/death_screen.tscn`, `default_bus_layout.tres`.
+- HUD/mapa: `ui/floor_hud.gd`, `ui/floor_hud.tscn`, `ui/floor_minimap.gd`, `ui/stats_ui.gd`, `world/world_dungeon_random.gd`, `world/world_dungeon_random.tscn`.
+- Invulnerabilidad y regresión: `player/player.gd`, `player/player.tscn`, `tests/demo_economy_smoke_test.gd`.
+- Contexto actual y archivo: `README.md`, `docs/implementation/AGENT_CONTEXT.md`, `docs/implementation/backlog.md`, `docs/implementation/PLAYTEST_MATRIX.md`, `docs/archive/`.
+
+### Comprobaciones
+
+- Godot 4.8 headless `--editor --import` — exit code 0; el editor registró los scripts nuevos. Avisos conocidos de certificado y escritura de `user://`.
+- Godot 4.8 headless `--quit-after 150` — exit code 0 al arrancar el menú de entrada.
+- `--quit-after 900 res://tests/demo_economy_smoke_test.tscn` — `demo_economy_smoke_test: PASS`; comprobó progreso del mapa, boss HUD, columnas dentro del viewport, protección contra daño repetido y la lógica previa.
+
+## Ajustes de presentación HUD y tienda
+
+- La ficha de oferta de tienda se redujo a un panel oscuro con borde, anclado abajo a la derecha; las ofertas siguen siendo exclusivas de un solo puesto a la vez.
+- El minimapa se trasladó a la esquina superior derecha. Los iconos de objetos usan columnas de seis iconos desde debajo del mapa, dejando libre la zona inferior derecha para la ficha.
+- Se retiró el rótulo permanente del piso; al abrir pausa, el título muestra la profundidad actual.
+- El grafo de habitaciones no se cambió: `world_dungeon_random.gd` aún genera una cadena, y la sala/minimapa no representan conexiones ramificadas. La geometría de cuatro puertas permite implementar una generación conectada reutilizando salas, pero requiere una decisión de tamaño/ramificación y cambiar tanto enlaces como descubrimiento del mapa. Queda anotado en `backlog.md`.
+- Archivos: `world/shop_stand.tscn`, `ui/floor_hud.gd`, `ui/stats_ui.gd`, `ui/pause_menu.gd`, `ui/pauser.gd`, `tests/demo_economy_smoke_test.gd`, `AGENT_CONTEXT.md`, `backlog.md`.
+- Godot 4.8 `--headless --path . --editor --quit` — exit code 0; el editor registró los scripts y escenas. Apareció el aviso del almacén de certificados del entorno.
+- Godot 4.8 `--headless --path . res://tests/demo_economy_smoke_test.tscn --quit-after 1200` — `demo_economy_smoke_test: PASS`, exit code 0. Comprueba el mapa en la esquina superior derecha, ausencia de etiqueta persistente de piso, piso en el título de pausa y columnas de 6/6/5 iconos dentro del viewport.
+- `git diff --check` — PASS. No se ha hecho comprobación visual en ventana.
+- `git diff --check` — sin errores de whitespace; permanecen avisos de normalización LF/CRLF en recursos modificados.
+- Ningún paso visual ha sido validado en ventana. Revisar tamaño/legibilidad de HUD y menús, menú de pausa durante juego, carga del volumen, reinicio con Space después de morir y transición completa de planta a planta.

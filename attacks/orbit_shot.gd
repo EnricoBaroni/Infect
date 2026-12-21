@@ -2,6 +2,7 @@ extends Node2D
 class_name OrbitShot
 
 @onready var hitbox: Hitbox = $Hitbox
+@onready var sprite: Sprite2D = $Sprite2D
 
 var _player: Player
 var _angle: float = 0.0
@@ -83,6 +84,7 @@ func _physics_process(delta: float) -> void:
 	_angle += _angular_speed * delta
 	_radius = max(0.0, _radius + _radial_drift * delta)
 	global_position = _player.global_position + Vector2.RIGHT.rotated(_angle) * _radius
+	sprite.rotation += delta * 2.0
 	_apply_contact_damage(delta)
 
 func _apply_contact_damage(delta: float) -> void:

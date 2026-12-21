@@ -3,6 +3,8 @@
 [ext_resource type="Script" path="res://attacks/expanding_ring.gd" id="1_script"]
 [ext_resource type="Script" path="res://system/hitbox.gd" id="2_hitbox"]
 
+[ext_resource type="Texture2D" path="res://assets/references/isaac/tears/expanding_ring.svg" id="3_tex"]
+
 [sub_resource type="CircleShape2D" id="CircleShape2D_ring"]
 radius = 8.0
 
@@ -10,6 +12,7 @@ radius = 8.0
 script = ExtResource("1_script")
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
+texture = ExtResource("3_tex")
 modulate = Color(0.58, 0.92, 1, 0.65)
 
 [node name="Hitbox" type="Area2D" parent="."]

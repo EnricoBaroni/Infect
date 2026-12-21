@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="ItemData" format=3]
 
 [ext_resource type="Script" path="res://items/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/icons/growth_hormones.png" id="icon"]
 [ext_resource type="Script" path="res://items/effects/effect_data.gd" id="1_effect"]
 [ext_resource type="Script" path="res://items/effects/damage_up_effect.gd" id="2"]
 [ext_resource type="Script" path="res://items/effects/move_speed_up_effect.gd" id="3"]
@@ -17,6 +18,7 @@ amount = 20.0
 
 [resource]
 script = ExtResource("1")
+icon = ExtResource("icon")
 id = "growth_hormones"
 name = "Growth Hormones"
 description = "Speed and damage up."

@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="ItemData" format=3]
 
 [ext_resource type="Script" path="res://items/data/item_data.gd" id="item"]
+[ext_resource type="Texture2D" path="res://assets/items/icons/soy_milk.png" id="icon"]
 [ext_resource type="Script" path="res://items/effects/effect_data.gd" id="effect_base"]
 [ext_resource type="Script" path="res://items/effects/soy_milk_effect.gd" id="soy_milk"]
 
@@ -12,6 +13,7 @@ damage_multiplier = 0.2
 
 [resource]
 script = ExtResource("item")
+icon = ExtResource("icon")
 id = "soy_milk"
 name = "Soy Milk"
 description = "Fires about five times faster for 20% damage per tear."

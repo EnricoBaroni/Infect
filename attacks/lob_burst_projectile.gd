@@ -83,6 +83,8 @@ func _physics_process(delta: float) -> void:
 	var movement = _velocity * delta
 	global_position += movement
 	_distance_travelled += movement.length()
+	var growth := 0.9 + clampf(_distance_travelled / maxf(1.0, _max_distance), 0.0, 1.0) * 0.65
+	$Sprite2D.scale = Vector2.ONE * growth
 	if _distance_travelled >= _max_distance:
 		_burst_and_dispose()
 

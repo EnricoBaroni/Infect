@@ -13,6 +13,7 @@ const DEMO_ENEMY_ROSTER: Array[PackedScene] = [
 ]
 const STANDARD_ROOM_WIDTH := 352.0
 const STANDARD_ROOM_HEIGHT := 216.0
+const FLOOR_CYCLE_LENGTH := 4
 
 @export var combat_rooms_per_floor := 4
 @export var room_spacing := Vector2(0, -STANDARD_ROOM_HEIGHT)
@@ -29,12 +30,28 @@ var _spawn_rng := RandomNumberGenerator.new()
 var _enemy_roster: Array[PackedScene] = []
 var _generated_rooms: Array[Room] = []
 var _active_floor_transition: Node = null
+var _furthest_visited_room_index := 0
 
 func _ready() -> void:
+	EventBus.room_entered.connect(_on_room_entered)
 	_spawn_rng.randomize()
 	_sync_progression_state_on_load()
 	_enemy_roster = _discover_enemy_roster()
 	_generate_floor()
+
+func _exit_tree() -> void:
+	if EventBus.room_entered.is_connected(_on_room_entered):
+		EventBus.room_entered.disconnect(_on_room_entered)
+
+func _on_room_entered(payload: Dictionary) -> void:
+	var room := payload.get("room") as Room
+	if room == null:
+		return
+	var room_index := _generated_rooms.find(room)
+	if room_index < 0:
+		return
+	_furthest_visited_room_index = maxi(_furthest_visited_room_index, room_index)
+	room.set_meta("floor_map_visited", true)
 
 func _process(_delta: float) -> void:
 	drops_label.text = str(Global.drops)
@@ -44,6 +61,24 @@ func get_current_spawn_tier() -> int:
 
 func get_generation_rng() -> RandomNumberGenerator:
 	return _spawn_rng
+
+func get_minimap_room_data() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var visible_through := mini(_generated_rooms.size() - 1, _furthest_visited_room_index + 1)
+	for index in range(_generated_rooms.size()):
+		var room := _generated_rooms[index]
+		var visited := bool(room.get_meta("floor_map_visited", false))
+		result.append({
+			"visible": index <= visible_through,
+			"visited": visited,
+			"current": room.active,
+			"cleared": visited and not room.has_enemies(),
+			"type": room.room_type if visited else -1
+		})
+	return result
+
+func get_floor_configuration_index(floor_depth: int) -> int:
+	return posmod(maxi(1, floor_depth) - 1, FLOOR_CYCLE_LENGTH) + 1
 
 func notify_boss_room_cleared(room: Room) -> void:
 	if room == null or not room.is_boss_room():
@@ -63,7 +98,7 @@ func notify_boss_room_cleared(room: Room) -> void:
 func advance_to_next_floor() -> bool:
 	var next_floor := Global.floor_number + 1
 	if not _has_configured_floor(next_floor):
-		push_warning("Floor %d has no complete room and boss configuration; transition was blocked." % next_floor)
+		push_warning("Floor depth %d has no complete room and boss configuration for cycle slot %d; transition was blocked." % [next_floor, get_floor_configuration_index(next_floor)])
 		return false
 	Global.floor_number += 1
 	Global.difficulty_level = max(base_floor_difficulty, Global.floor_number)
@@ -76,6 +111,7 @@ func _sync_progression_state_on_load() -> void:
 	Global.difficulty_level = max(base_floor_difficulty, Global.floor_number, Global.difficulty_level)
 
 func _generate_floor() -> void:
+	_furthest_visited_room_index = 0
 	_clear_floor_transition()
 	_clear_generated_rooms()
 
@@ -127,8 +163,9 @@ func _build_room_sequence() -> Array[PackedScene]:
 	return sequence
 
 func _get_floor_configuration(number: int) -> FloorConfiguration:
+	var configuration_index := get_floor_configuration_index(number)
 	for configuration in floor_configurations:
-		if configuration != null and configuration.floor_number == number:
+		if configuration != null and configuration.floor_number == configuration_index:
 			return configuration
 	return null
 
@@ -206,9 +243,8 @@ func _spawn_floor_transition_in_room(room: Room) -> void:
 func _clear_generated_rooms() -> void:
 	for room in _generated_rooms:
 		if room != null and is_instance_valid(room):
-			if room.get_parent() == self:
-				call_deferred("remove_child", room)
-			room.call_deferred("queue_free")
+			room.deactivate()
+			room.queue_free()
 	_generated_rooms.clear()
 
 func _clear_floor_transition() -> void:

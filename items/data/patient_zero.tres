@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="ItemData" format=3]
 
 [ext_resource type="Script" path="res://items/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/icons/patient_zero.png" id="icon"]
 [ext_resource type="Script" path="res://items/effects/effect_data.gd" id="effect"]
 [ext_resource type="Script" path="res://items/effects/patient_zero_effect.gd" id="patient_zero"]
 
@@ -14,6 +15,7 @@ max_proc_chance = 0.75
 
 [resource]
 script = ExtResource("1")
+icon = ExtResource("icon")
 id = "patient_zero"
 name = "Patient Zero"
 description = "An infected enemy has a chance to infect the nearest nearby enemy when it dies. Luck improves the chance."

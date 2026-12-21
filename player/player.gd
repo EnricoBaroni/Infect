@@ -1,6 +1,7 @@
 class_name Player extends CharacterBody2D
 
 const SPEED = 100
+const INVULNERABILITY_DURATION := 0.8
 const EFFECT_RUNTIME_SYSTEM_SCRIPT = preload("res://player/systems/effect_runtime_system.gd")
 const ATTACK_EVALUATION_SYSTEM_SCRIPT = preload("res://player/systems/attack_evaluation_system.gd")
 const PROJECTILE_SYSTEM_SCRIPT = preload("res://player/systems/projectile_system.gd")
@@ -11,6 +12,7 @@ const WEAPON_SYSTEM_SCRIPT = preload("res://player/systems/weapon_system.gd")
 var input_vector: = Vector2.ZERO
 var attack_vector: = Vector2.ZERO
 var infection_mode := false
+var _invulnerable_until_msec := 0
 
 @onready var body_animation_tree: AnimationTree = $Body/BodyAnimationTree
 @onready var head_animation_tree: AnimationTree = $Head/HeadAnimationTree
@@ -140,9 +142,15 @@ func remove_lord_of_the_pit() -> void:
 	_lord_aura = null
 
 func take_hit(other_hitbox: Hitbox) -> void:
+	if is_invulnerable():
+		return
+	_invulnerable_until_msec = Time.get_ticks_msec() + int(INVULNERABILITY_DURATION * 1000.0)
 	hurt_audio_stream_player.play()
 	stats.health -= other_hitbox.damage
 	blink_animation_player.play("blink")
+
+func is_invulnerable() -> bool:
+	return Time.get_ticks_msec() < _invulnerable_until_msec
 
 func move_state(delta: float) -> void:
 	input_vector = Input.get_vector("move_left", "move_right", "move_up", "move_down")
