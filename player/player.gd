@@ -2,6 +2,7 @@ class_name Player extends CharacterBody2D
 
 const SPEED = 100
 const INVULNERABILITY_DURATION := 0.8
+const ROOM_TRANSITION_INVULNERABILITY_DURATION := 0.5
 const EFFECT_RUNTIME_SYSTEM_SCRIPT = preload("res://player/systems/effect_runtime_system.gd")
 const ATTACK_EVALUATION_SYSTEM_SCRIPT = preload("res://player/systems/attack_evaluation_system.gd")
 const PROJECTILE_SYSTEM_SCRIPT = preload("res://player/systems/projectile_system.gd")
@@ -151,6 +152,10 @@ func take_hit(other_hitbox: Hitbox) -> void:
 
 func is_invulnerable() -> bool:
 	return Time.get_ticks_msec() < _invulnerable_until_msec
+
+func grant_room_transition_invulnerability() -> void:
+	var transition_until := Time.get_ticks_msec() + int(ROOM_TRANSITION_INVULNERABILITY_DURATION * 1000.0)
+	_invulnerable_until_msec = maxi(_invulnerable_until_msec, transition_until)
 
 func move_state(delta: float) -> void:
 	input_vector = Input.get_vector("move_left", "move_right", "move_up", "move_down")

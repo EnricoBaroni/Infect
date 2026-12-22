@@ -11,12 +11,12 @@ const DEMO_ENEMY_ROSTER: Array[PackedScene] = [
 	preload("res://enemies/pooter_enemy.tscn"),
 	preload("res://enemies/rapper_enemy.tscn")
 ]
-const STANDARD_ROOM_WIDTH := 352.0
-const STANDARD_ROOM_HEIGHT := 216.0
 const FLOOR_CYCLE_LENGTH := 4
+const GRID_DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 
-@export var combat_rooms_per_floor := 4
-@export var room_spacing := Vector2(0, -STANDARD_ROOM_HEIGHT)
+@export_range(3, 6) var min_combat_rooms_per_floor := 3
+@export_range(3, 6) var max_combat_rooms_per_floor := 6
+@export var room_spacing := Vector2(352.0, 216.0)
 @export var start_position := Vector2.ZERO
 @export var max_spawn_tier := 5
 @export var base_floor_difficulty := 1
@@ -30,7 +30,6 @@ var _spawn_rng := RandomNumberGenerator.new()
 var _enemy_roster: Array[PackedScene] = []
 var _generated_rooms: Array[Room] = []
 var _active_floor_transition: Node = null
-var _furthest_visited_room_index := 0
 
 func _ready() -> void:
 	EventBus.room_entered.connect(_on_room_entered)
@@ -47,10 +46,8 @@ func _on_room_entered(payload: Dictionary) -> void:
 	var room := payload.get("room") as Room
 	if room == null:
 		return
-	var room_index := _generated_rooms.find(room)
-	if room_index < 0:
+	if not _generated_rooms.has(room):
 		return
-	_furthest_visited_room_index = maxi(_furthest_visited_room_index, room_index)
 	room.set_meta("floor_map_visited", true)
 
 func _process(_delta: float) -> void:
@@ -64,16 +61,27 @@ func get_generation_rng() -> RandomNumberGenerator:
 
 func get_minimap_room_data() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	var visible_through := mini(_generated_rooms.size() - 1, _furthest_visited_room_index + 1)
-	for index in range(_generated_rooms.size()):
-		var room := _generated_rooms[index]
+	var visited_positions: Dictionary = {}
+	for room in _generated_rooms:
+		if bool(room.get_meta("floor_map_visited", false)):
+			visited_positions[room.get_meta("floor_grid_position", Vector2i.ZERO)] = true
+	for room in _generated_rooms:
+		var position: Vector2i = room.get_meta("floor_grid_position", Vector2i.ZERO)
 		var visited := bool(room.get_meta("floor_map_visited", false))
+		var neighbors: Array = room.get_meta("floor_grid_neighbors", [])
+		var visible := visited
+		for neighbor in neighbors:
+			if visited_positions.has(neighbor):
+				visible = true
+				break
 		result.append({
-			"visible": index <= visible_through,
+			"visible": visible,
 			"visited": visited,
 			"current": room.active,
 			"cleared": visited and not room.has_enemies(),
-			"type": room.room_type if visited else -1
+			"type": room.room_type if visited else -1,
+			"position": position,
+			"neighbors": neighbors
 		})
 	return result
 
@@ -111,12 +119,14 @@ func _sync_progression_state_on_load() -> void:
 	Global.difficulty_level = max(base_floor_difficulty, Global.floor_number, Global.difficulty_level)
 
 func _generate_floor() -> void:
-	_furthest_visited_room_index = 0
 	_clear_floor_transition()
 	_clear_generated_rooms()
 
-	var room_sequence := _build_room_sequence()
-	if room_sequence.is_empty():
+	var floor_layout := _build_floor_layout()
+	var room_sequence: Array[PackedScene] = floor_layout.get("scenes", [])
+	var grid_positions: Array[Vector2i] = floor_layout.get("positions", [])
+	var room_edges: Array[Vector2i] = floor_layout.get("edges", [])
+	if room_sequence.is_empty() or room_sequence.size() != grid_positions.size():
 		return
 
 	for index in room_sequence.size():
@@ -128,7 +138,8 @@ func _generate_floor() -> void:
 			continue
 
 		_add_room_metadata(room_instance, index, room_sequence.size())
-		room_instance.position = start_position + room_spacing * index
+		room_instance.position = start_position + Vector2(grid_positions[index]) * room_spacing
+		room_instance.set_meta("floor_grid_position", grid_positions[index])
 		add_child(room_instance)
 		if room_instance.is_boss_room():
 			var floor_configuration := _get_floor_configuration(Global.floor_number)
@@ -136,7 +147,7 @@ func _generate_floor() -> void:
 				room_instance.set_boss_scene(floor_configuration.boss_scene)
 		_generated_rooms.append(room_instance)
 
-	_connect_linear_room_doors(_generated_rooms)
+	_connect_room_graph(_generated_rooms, grid_positions, room_edges)
 	_configure_enemy_generation(_generated_rooms)
 
 	for room in _generated_rooms:
@@ -147,20 +158,111 @@ func _generate_floor() -> void:
 		_activate_room(gacha_room)
 		_move_player_and_camera_to_room(gacha_room)
 
-func _build_room_sequence() -> Array[PackedScene]:
+func _build_floor_layout() -> Dictionary:
 	var sequence: Array[PackedScene] = []
 	var configuration := _get_floor_configuration(Global.floor_number)
-	if configuration == null or not configuration.has_content(combat_rooms_per_floor):
+	if configuration == null or not configuration.has_content(min_combat_rooms_per_floor):
 		push_warning("Floor %d is missing a complete room and boss configuration." % Global.floor_number)
-		return sequence
+		return {}
+	var combat_min := clampi(min_combat_rooms_per_floor, 3, 6)
+	var combat_max := maxi(combat_min, clampi(max_combat_rooms_per_floor, 3, 6))
+	var combat_count := _spawn_rng.randi_range(combat_min, combat_max)
+	var total_count := combat_count + 2
+	var tree := _build_random_room_tree(total_count)
+	var positions: Array[Vector2i] = tree.get("positions", [])
+	var parent_indices: Array[int] = tree.get("parents", [])
+	var boss_tree_index := _choose_boss_terminal(positions, parent_indices)
+	var tree_to_room_index: Dictionary = {0: 0}
+	var ordered_tree_indices: Array[int] = [0]
+	for tree_index in range(1, total_count):
+		if tree_index == boss_tree_index:
+			continue
+		tree_to_room_index[tree_index] = ordered_tree_indices.size()
+		ordered_tree_indices.append(tree_index)
+	tree_to_room_index[boss_tree_index] = ordered_tree_indices.size()
+	ordered_tree_indices.append(boss_tree_index)
 	sequence.append(configuration.gacha_room_template)
-
-	var combat_count: int = maxi(1, combat_rooms_per_floor)
-	for i in combat_count:
+	for _index in combat_count:
 		sequence.append(_pick_random_combat_template(configuration.combat_room_templates))
-
 	sequence.append(configuration.boss_room_template)
-	return sequence
+	var ordered_positions: Array[Vector2i] = []
+	for tree_index in ordered_tree_indices:
+		ordered_positions.append(positions[tree_index])
+	var edges: Array[Vector2i] = []
+	var known_edge_keys: Dictionary = {}
+	for child_index in range(1, parent_indices.size()):
+		var parent_index: int = parent_indices[child_index]
+		var first_room_index := int(tree_to_room_index[parent_index])
+		var second_room_index := int(tree_to_room_index[child_index])
+		edges.append(Vector2i(first_room_index, second_room_index))
+		known_edge_keys[_get_edge_key(first_room_index, second_room_index)] = true
+	var room_index_by_position: Dictionary = {}
+	for room_index in ordered_positions.size():
+		room_index_by_position[ordered_positions[room_index]] = room_index
+	for room_index in range(ordered_positions.size() - 1):
+		for direction in [Vector2i.RIGHT, Vector2i.DOWN]:
+			var adjacent_position: Vector2i = ordered_positions[room_index] + direction
+			if not room_index_by_position.has(adjacent_position):
+				continue
+			var adjacent_room_index: int = room_index_by_position[adjacent_position]
+			var edge_key := _get_edge_key(room_index, adjacent_room_index)
+			if known_edge_keys.has(edge_key):
+				continue
+			edges.append(Vector2i(room_index, adjacent_room_index))
+			known_edge_keys[edge_key] = true
+	return {"scenes": sequence, "positions": ordered_positions, "edges": edges}
+
+func _get_edge_key(first_index: int, second_index: int) -> String:
+	return "%d:%d" % [mini(first_index, second_index), maxi(first_index, second_index)]
+
+func _build_random_room_tree(room_count: int) -> Dictionary:
+	var positions: Array[Vector2i] = [Vector2i.ZERO]
+	var parents: Array[int] = [-1]
+	while positions.size() < room_count:
+		var candidates: Array[Vector2i] = []
+		var candidate_parents: Array[int] = []
+		for parent_index in range(positions.size()):
+			for direction in GRID_DIRECTIONS:
+				var candidate: Vector2i = positions[parent_index] + direction
+				if positions.has(candidate) or candidates.has(candidate):
+					continue
+				candidates.append(candidate)
+				candidate_parents.append(parent_index)
+		if candidates.is_empty():
+			break
+		var candidate_index := _spawn_rng.randi_range(0, candidates.size() - 1)
+		positions.append(candidates[candidate_index])
+		parents.append(candidate_parents[candidate_index])
+	return {"positions": positions, "parents": parents}
+
+func _choose_boss_terminal(positions: Array[Vector2i], parents: Array[int]) -> int:
+	var child_counts: Array[int] = []
+	child_counts.resize(positions.size())
+	child_counts.fill(0)
+	for child_index in range(1, parents.size()):
+		child_counts[parents[child_index]] += 1
+	var terminal_indices: Array[int] = []
+	var terminal_distances: Array[int] = []
+	for index in range(1, positions.size()):
+		if child_counts[index] != 0:
+			continue
+		var distance := 0
+		var cursor := index
+		while cursor > 0:
+			distance += 1
+			cursor = parents[cursor]
+		terminal_indices.append(index)
+		terminal_distances.append(distance)
+	var minimum_distance := 3
+	while minimum_distance > 1:
+		var eligible: Array[int] = []
+		for index in terminal_indices.size():
+			if terminal_distances[index] >= minimum_distance:
+				eligible.append(terminal_indices[index])
+		if not eligible.is_empty():
+			return eligible[_spawn_rng.randi_range(0, eligible.size() - 1)]
+		minimum_distance -= 1
+	return terminal_indices[_spawn_rng.randi_range(0, terminal_indices.size() - 1)] if not terminal_indices.is_empty() else positions.size() - 1
 
 func _get_floor_configuration(number: int) -> FloorConfiguration:
 	var configuration_index := get_floor_configuration_index(number)
@@ -171,7 +273,7 @@ func _get_floor_configuration(number: int) -> FloorConfiguration:
 
 func _has_configured_floor(number: int) -> bool:
 	var configuration := _get_floor_configuration(number)
-	return configuration != null and configuration.has_content(combat_rooms_per_floor)
+	return configuration != null and configuration.has_content(min_combat_rooms_per_floor)
 
 func _pick_random_combat_template(templates: Array[PackedScene]) -> PackedScene:
 	var index := _spawn_rng.randi_range(0, templates.size() - 1)
@@ -194,15 +296,24 @@ func _add_room_metadata(room: Room, index: int, total_rooms: int) -> void:
 	room.room_type = Room.RoomType.COMBAT
 	room.combat_room = true
 
-func _connect_linear_room_doors(rooms: Array[Room]) -> void:
+func _connect_room_graph(rooms: Array[Room], positions: Array[Vector2i], edges: Array[Vector2i]) -> void:
 	for room in rooms:
 		_clear_room_door_destinations(room)
-
-	for index in rooms.size() - 1:
-		var current_room := rooms[index]
-		var next_room := rooms[index + 1]
-		_set_room_door_destination(current_room.get_forward_door(), next_room.name)
-		_set_room_door_destination(next_room.get_backward_door(), current_room.name)
+	var neighbors_by_room: Array[Array] = []
+	for _index in rooms.size():
+		neighbors_by_room.append([])
+	for edge in edges:
+		var first_index := edge.x
+		var second_index := edge.y
+		var direction := positions[second_index] - positions[first_index]
+		var first_door := rooms[first_index].get_door_in_direction(direction)
+		var second_door := rooms[second_index].get_door_in_direction(-direction)
+		_set_room_door_destination(first_door, rooms[second_index].name)
+		_set_room_door_destination(second_door, rooms[first_index].name)
+		(neighbors_by_room[first_index] as Array).append(positions[second_index])
+		(neighbors_by_room[second_index] as Array).append(positions[first_index])
+	for index in rooms.size():
+		rooms[index].set_meta("floor_grid_neighbors", neighbors_by_room[index])
 
 func _clear_room_door_destinations(room: Room) -> void:
 	for door in room.doors:

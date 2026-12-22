@@ -24,16 +24,17 @@ Esta lista cubre la build normal que abre `ui/main_menu.tscn` y arranca `world/w
 
 ## HUD y salas
 
-12. Avanzar por salas y comparar minimapa con el recorrido: la sala actual debe estar destacada, la vecina se revela al avanzar y el piso se identifica claramente. No debe mostrar el jefe como conocido antes de descubrirlo.
-13. En cada sala de jefe, confirmar nombre y barra; recibir daño y verificar que la barra baja, y que desaparece al salir/matar al jefe.
-14. Confirmar el ciclo Rapper → Charger → Summoner → Baby Plum, las trampillas, la conservación de build/ADN y la renovación de tienda. Seguir después del piso 4 y comprobar que la dificultad sigue subiendo mientras plantillas/jefes repiten.
-15. Enemigos/proyectiles de salas anteriores no deben seguir actuando ni hacer daño tras una transición.
+12. Explorar una planta y comparar minimapa con la topología real: debe mostrar la habitación actual y sus vecinas, revelar cada nueva rama al visitarla y conservar las salas visitadas sin enseñar las zonas desconocidas. Confirmar que las posiciones y conexiones no forman siempre una línea.
+13. En una sala de combate, verificar que todas las puertas conectadas están cerradas durante el encuentro y se abren al despejarla; las salidas sin habitación deben permanecer cerradas. Comprobar al menos una sala con varias salidas.
+14. En cada sala de jefe, confirmar nombre y barra; recibir daño y verificar que la barra baja, y que desaparece al salir/matar al jefe.
+15. Confirmar el ciclo Rapper → Charger → Summoner → Baby Plum, las trampillas, la conservación de build/ADN y la renovación de tienda. Seguir después del piso 4 y comprobar que la dificultad sigue subiendo mientras plantillas/jefes repiten.
+16. Enemigos/proyectiles de salas anteriores no deben seguir actuando ni hacer daño tras una transición.
 
 ## Pausa, muerte y reinicio
 
-16. `Esc` abre pausa sin continuar simulación; `Esc` y CONTINUE reanudan. RESTART limpia el run y vuelve a la primera planta. La barra Master Volume debe silenciar/subir/bajar el audio.
-17. En pausa, MAIN MENU vuelve al título; START RUN inicia una partida limpia.
-18. Morir: el juego queda pausado, Espacio reinicia directamente y los botones RESTART/MAIN MENU siguen operativos. ESC no debe reanudar la partida mientras aparece la pantalla de muerte.
+17. `Esc` abre pausa sin continuar simulación; `Esc` y CONTINUE reanudan. RESTART limpia el run y vuelve a la primera planta. La barra Master Volume debe silenciar/subir/bajar el audio.
+18. En pausa, MAIN MENU vuelve al título; START RUN inicia una partida limpia.
+19. Morir: el juego queda pausado, Espacio reinicia directamente y los botones RESTART/MAIN MENU siguen operativos. ESC no debe reanudar la partida mientras aparece la pantalla de muerte.
 
 ## Estado
 

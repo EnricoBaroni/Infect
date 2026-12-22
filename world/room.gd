@@ -51,6 +51,8 @@ func _ready() -> void:
 		enemy_templates.append({"scene": enemy_scene, "position": enemy_position, "name": enemy.name})
 
 func _process(_delta: float) -> void:
+	if not active:
+		return
 	if not combat_room:
 		open_doors()
 		return
@@ -76,6 +78,7 @@ func deactivate() -> void:
 	if active:
 		EventBus.emit_room_exited({"room": self, "room_name": name, "combat_room": combat_room, "room_type": room_type})
 	active = false
+	close_doors()
 	_clear_room_projectiles()
 
 func is_boss_room() -> bool:
@@ -95,6 +98,17 @@ func get_forward_door() -> Door:
 
 func get_backward_door() -> Door:
 	return get_door_by_connection_role(Door.ConnectionRole.BACKWARD)
+
+func get_door_in_direction(direction: Vector2i) -> Door:
+	if direction == Vector2i.UP:
+		return doors[0]
+	if direction == Vector2i.RIGHT:
+		return doors[1]
+	if direction == Vector2i.DOWN:
+		return doors[2]
+	if direction == Vector2i.LEFT:
+		return doors[3]
+	return null
 
 func has_spawn_points() -> bool:
 	return not get_spawn_point_positions().is_empty()

@@ -32,7 +32,7 @@ func _ready() -> void:
 	screen.add_child(_boss_health_bar)
 	_minimap = FloorMiniMap.new()
 	_minimap.name = "FloorMiniMap"
-	_minimap.custom_minimum_size = Vector2(72.0, 9.0)
+	_minimap.custom_minimum_size = Vector2(72.0, 46.0)
 	_minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(_minimap)
 	_dungeon = get_parent() as WorldDungeonRandom
@@ -63,7 +63,7 @@ func _layout_hud() -> void:
 	_boss_health_bar.position = Vector2((viewport_size.x - BOSS_BAR_WIDTH) * 0.5, 15.0)
 	_boss_health_bar.size = Vector2(BOSS_BAR_WIDTH, 7.0)
 	_minimap.position = Vector2(viewport_size.x - 72.0 - HUD_INSET, HUD_INSET)
-	_minimap.size = Vector2(72.0, 9.0)
+	_minimap.size = Vector2(72.0, 46.0)
 
 func _refresh_active_boss() -> void:
 	var active_room := Room.find_active_room(_dungeon)

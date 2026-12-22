@@ -385,5 +385,35 @@ La recuperación queda limitada a restaurar integridad y ejecutar estas comproba
 - Godot 4.8 `--headless --path . --editor --quit` — exit code 0; el editor registró los scripts y escenas. Apareció el aviso del almacén de certificados del entorno.
 - Godot 4.8 `--headless --path . res://tests/demo_economy_smoke_test.tscn --quit-after 1200` — `demo_economy_smoke_test: PASS`, exit code 0. Comprueba el mapa en la esquina superior derecha, ausencia de etiqueta persistente de piso, piso en el título de pausa y columnas de 6/6/5 iconos dentro del viewport.
 - `git diff --check` — PASS. No se ha hecho comprobación visual en ventana.
+
+## Generación de pisos ramificados y minimapa por descubrimiento
+
+- `WorldDungeonRandom` genera de forma aleatoria entre 3 y 6 salas de combate más la tienda inicial y el jefe: 5–8 salas totales. Usa la cuadrícula cardinal y plantillas actuales; no añade escenas de habitación. Cada sala nueva se conecta a una sala previa mediante una puerta bidireccional, creando un árbol conectado con ramificaciones variables. Las puertas sin destino permanecen cerradas.
+- El jefe se selecciona de una hoja aleatoria del árbol inicial, priorizando distancia de al menos tres conexiones a la tienda cuando hay candidatas y usando dos como mínimo si la forma generada no permite tres. Luego se conectan todas las salas adyacentes, así que el jefe puede tener varias entradas y no siempre es el punto más lejano.
+- El minimapa coloca cada nodo en su coordenada de cuadrícula y dibuja las conexiones reales. Muestra salas visitadas y las adyacentes a ellas; las salas restantes y sus tipos no aparecen hasta descubrirlas.
+- La zona del HUD se ajustó para este mapa: minimapa compacto arriba a la derecha, iconos en columnas de cuatro debajo y ficha de oferta en la esquina inferior derecha.
+- Archivos principales: `world/world_dungeon_random.gd`, `world/room.gd`, `ui/floor_minimap.gd`, `ui/floor_hud.gd`, `ui/stats_ui.gd`, `world/shop_stand.tscn`, `tests/demo_economy_smoke_test.gd`, `docs/implementation/AGENT_CONTEXT.md`, `docs/implementation/PLAYTEST_MATRIX.md` y `docs/implementation/backlog.md`.
+- Godot 4.8 headless: el smoke `res://tests/demo_economy_smoke_test.tscn` terminó con `demo_economy_smoke_test: PASS`. Incluye límites de tamaño, posiciones únicas, estructura conectada, revelado inicial, conexiones recíprocas de puertas y slots de jefe por planta. Se mantienen los avisos ambientales de certificado, escritura de logs, sincronización de navegación 2D y recursos retenidos al salir.
+- Falta validación en ventana de Godot de escala/legibilidad del mapa, cobertura de salas en la topología y sensación de navegación. El test no comprueba el dibujo real en pantalla.
+
+## Ajustes de HUD, enlaces entre habitaciones y volumen inicial
+
+- Los iconos adquiridos ahora calculan su coordenada respecto al origen real del `StatsUI`, evitando que el margen izquierdo del nodo raíz los empuje fuera de pantalla. El ADN se trasladó al espacio bajo los corazones y sobre la estadística de daño.
+- La generación enlaza cada pareja de salas que ocupe celdas cardinales contiguas, incluida la sala del jefe. Esto permite pasar directamente entre ramas que se tocan y crea circuitos donde la geometría los produce; el minimapa recibe los mismos enlaces.
+- El bus Master inicia a `-10 dB` (aprox. 32 % de amplitud lineal), manteniendo el control de volumen en pausa.
+- Pruebas: `demo_economy_smoke_test.tscn` PASS; verifica iconos dentro del viewport con StatsUI desplazado, ADN bajo salud, vecinos contiguos enlazados, puertas recíprocas y volumen inicial reducido. Importación de editor y `git diff --check` PASS. No se validó visualmente en ventana.
+- El jefe se elige inicialmente como extremo de rama, pero puede tener más de una entrada si otras habitaciones quedan adyacentes. El smoke verifica ese caso geométrico.
+- El cambio de habitación ahora aplica un bloqueo de transición inmediato de 0,45 s y ubica la aparición 105 px hacia el interior desde la puerta de origen. Se eliminó la espera que podía dejar al jugador atravesando otra área durante el cooldown. Al desactivar, una sala cierra sus puertas; las salas inactivas dejan de actualizar su estado de puertas.
+- El smoke también simula un cruce horizontal, comprueba posición segura en el destino e intenta el cruce inverso durante el bloqueo; no rebota. Validación headless, no prueba de input físico real.
+- Presentación actual para probar: iconos de 12 px con hasta ocho por columna, ficha inferior derecha de 114×69 px con fuente de 7 px y ADN en el hueco bajo la vida. El smoke comprueba límites de iconos y posición del ADN, pero la lectura del texto reducido queda pendiente de prueba visual.
+- La puerta ahora conserva temporalmente el cuerpo que entró durante el cooldown. Al liberarse el bloqueo, si continúa en el área y su velocidad apunta hacia fuera, ejecuta la transición aunque no haya una nueva señal `body_entered`. La lista de iconos usa hasta ocho por columna.
+
+## Ajustes de aparición, protección de transición y menú inicial
+
+- El marcador de salida de cada puerta se acercó desde 105 a 80 px. Como las puertas tienen orientación cardinal, el cambio reduce el desplazamiento de aparición por igual en cruces horizontales y verticales, manteniendo distancia al área de retorno.
+- El jugador recibe 0,5 s de invulnerabilidad al cruzar; se combina con la ventana de daño de 0,8 s usando el tiempo que expire más tarde.
+- El menú inicial ya no muestra título ni subtítulo. Presenta solo `START RUN` y `QUIT`; Space inicia la run y Escape sale.
+- El smoke valida aparición horizontal a 15–30 px del marco, protección tras cruzar, los dos botones y el mapeo de Space/Escape. Sigue pendiente comprobar visualmente el espacio de seguridad y el menú en una partida normal.
+- El atajo del menú marca el evento como atendido antes de cambiar de escena o cerrar el juego, evitando consultar el viewport después de que el menú salga del árbol.
 - `git diff --check` — sin errores de whitespace; permanecen avisos de normalización LF/CRLF en recursos modificados.
 - Ningún paso visual ha sido validado en ventana. Revisar tamaño/legibilidad de HUD y menús, menú de pausa durante juego, carga del volumen, reinicio con Space después de morir y transición completa de planta a planta.

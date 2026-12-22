@@ -6,9 +6,9 @@ var _bound_inventory: InventorySystem
 var _item_icon_container: Control
 var _item_icon_columns: Array[VBoxContainer] = []
 var _item_icon_entries: Array[Dictionary] = []
-const ITEM_ICONS_PER_COLUMN := 6
-const ITEM_ICON_SIZE := 11.0
-const ITEM_ICON_GAP := 2.0
+const ITEM_ICONS_PER_COLUMN := 8
+const ITEM_ICON_SIZE := 12.0
+const ITEM_ICON_GAP := 1.0
 
 @onready var empty_hearts: TextureRect = $EmptyHearts
 @onready var full_hearts: TextureRect = $FullHearts
@@ -157,9 +157,10 @@ func _layout_item_icon_columns() -> void:
 	if not is_instance_valid(_item_icon_container):
 		return
 	var viewport_width := get_viewport_rect().size.x
+	var right_edge_local := viewport_width - get_global_transform_with_canvas().origin.x - 10.0
 	for index in range(_item_icon_columns.size()):
 		var column := _item_icon_columns[index]
-		column.position = Vector2(viewport_width - 4.0 - ITEM_ICON_SIZE - index * (ITEM_ICON_SIZE + ITEM_ICON_GAP), 18.0)
+		column.position = Vector2(right_edge_local - ITEM_ICON_SIZE - index * (ITEM_ICON_SIZE + ITEM_ICON_GAP), 58.0)
 
 func _on_stats_recalculated() -> void:
 	if player_stats == null or not is_instance_valid(player_stats):

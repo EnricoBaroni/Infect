@@ -38,10 +38,24 @@ func _run() -> void:
 	var exit_visual := (load("res://world/floor_transition.tscn") as PackedScene).instantiate() as Node2D
 	assert((exit_visual.get_node("Marker") as Sprite2D).texture.resource_path.ends_with("trapdoor_corpse_big.png"), "Floor exits should use the Isaac-style trapdoor.")
 	exit_visual.free()
+	var main_menu := (load("res://ui/main_menu.tscn") as PackedScene).instantiate() as Control
+	var menu_buttons := main_menu.get_node("CenterContainer/Panel/Margin/VBox") as VBoxContainer
+	assert(menu_buttons.get_child_count() == 2 and main_menu.get_node_or_null("CenterContainer/Panel/Margin/VBox/Title") == null and main_menu.get_node_or_null("CenterContainer/Panel/Margin/VBox/Subtitle") == null, "The startup menu should contain only run and quit actions, with no title or subtitle.")
+	assert((menu_buttons.get_child(0) as Button).text == "START RUN" and (menu_buttons.get_child(1) as Button).text == "QUIT", "The startup menu should expose start and quit buttons.")
+	var space_event := InputEventKey.new()
+	space_event.keycode = KEY_SPACE
+	var escape_event := InputEventKey.new()
+	escape_event.keycode = KEY_ESCAPE
+	assert(main_menu.call("_get_keyboard_action", space_event) == &"start" and main_menu.call("_get_keyboard_action", escape_event) == &"quit", "Space should start a run and Escape should quit from the startup menu.")
+	main_menu.free()
 	var stats_ui := (load("res://ui/stats_ui.tscn") as PackedScene).instantiate()
+	stats_ui.position = Vector2(8.0, 8.0)
 	get_tree().root.add_child(stats_ui)
 	await get_tree().process_frame
+	stats_ui.call("_layout_item_icon_columns")
 	var full_hearts := stats_ui.get_node("FullHearts") as TextureRect
+	var dna_label := stats_ui.get_node("DropsLabel") as Label
+	assert(dna_label.position.x < 60.0 and dna_label.position.y > full_hearts.size.y and dna_label.position.y + dna_label.size.y < stats_ui.get_node("DamageLabel").position.y, "The DNA counter should occupy the gap below health and above damage.")
 	var catalog_ids := ["blood_clot", "cat_o_nine_tails", "contagious_shot", "crickets_body", "green_bounty", "growth_hormones", "lab_coupon", "lord_of_the_pit", "patient_zero", "proptosis", "roid_rage", "rubber_cement", "screw", "soy_milk", "spoon_bender", "steam_sale", "twenty_twenty"]
 	for item_id: String in catalog_ids:
 		var catalog_item := load("res://items/data/%s.tres" % item_id) as ItemData
@@ -67,7 +81,7 @@ func _run() -> void:
 		player.inventory.add_passive_item(adaptation)
 	assert(player.stats.damage > starting_stats.damage and player.stats.move_speed > starting_stats.move_speed and player.stats.fire_rate < starting_stats.fire_rate and player.stats.bullet_speed > starting_stats.bullet_speed, "All five adaptation effects should apply through stat recalculation.")
 	var item_icons := stats_ui.get_node("AcquiredItemIcons") as Control
-	assert(item_icons.get_child_count() == 1 and (item_icons.get_child(0) as VBoxContainer).get_child_count() == 5, "Acquired item icons should stack vertically in the rightmost HUD column.")
+	assert(item_icons.get_child_count() == 1 and (item_icons.get_child(0) as VBoxContainer).get_child_count() == 5, "Acquired item icons should stack in one right-aligned column until eight items.")
 	var stat_change_popup := stats_ui.get_node("StatChangePopup") as Control
 	assert(stat_change_popup.visible and not stat_change_popup.get_children().is_empty(), "A stat-changing item should show a temporary HUD delta popup.")
 	var positive_stat_label := stat_change_popup.get_child(0) as Label
@@ -80,11 +94,12 @@ func _run() -> void:
 	var icon_test_item := load("res://items/data/blood_clot.tres") as ItemData
 	for icon_index in range(17):
 		player.inventory.add_passive_item(icon_test_item)
-	assert(item_icons.get_child_count() == 3, "The acquired-item HUD should create a new column after every six icons.")
-	assert((item_icons.get_child(0) as VBoxContainer).get_child_count() == 6 and (item_icons.get_child(1) as VBoxContainer).get_child_count() == 6 and (item_icons.get_child(2) as VBoxContainer).get_child_count() == 5, "All 17 icons should stay within three compact columns.")
+	assert(item_icons.get_child_count() == 3, "The acquired-item HUD should create a new column after every eight icons.")
+	assert((item_icons.get_child(0) as VBoxContainer).get_child_count() == 8 and (item_icons.get_child(1) as VBoxContainer).get_child_count() == 8 and (item_icons.get_child(2) as VBoxContainer).get_child_count() == 1, "All 17 icons should stay within three compact columns.")
 	assert((item_icons.get_child(0) as Control).position.x > (item_icons.get_child(1) as Control).position.x and (item_icons.get_child(1) as Control).position.x > (item_icons.get_child(2) as Control).position.x, "Additional item columns should grow leftward toward the screen center.")
 	for icon_column: VBoxContainer in item_icons.get_children():
-		assert(icon_column.position.x >= 0.0 and icon_column.position.x + 11.0 <= get_viewport().get_visible_rect().size.x and icon_column.position.y + icon_column.size.y <= get_viewport().get_visible_rect().size.y, "Every acquired-item column should remain inside the viewport.")
+		var global_icon_left: float = stats_ui.get_global_transform_with_canvas().origin.x + icon_column.position.x
+		assert(global_icon_left >= 0.0 and global_icon_left + 12.0 <= get_viewport().get_visible_rect().size.x and icon_column.position.y + icon_column.size.y <= get_viewport().get_visible_rect().size.y, "Every acquired-item column should remain inside the viewport.")
 	for icon_index in range(17):
 		player.inventory.remove_passive_item(icon_test_item)
 	assert(item_icons.get_child_count() == 0, "The multi-column item display should clear when its inventory items are removed.")
@@ -388,10 +403,95 @@ func _run() -> void:
 	var minimap := floor_hud.get_node("FloorHudScreen/FloorMiniMap") as FloorMiniMap
 	assert(minimap.position.y == 6.0 and minimap.position.x > get_viewport().get_visible_rect().size.x * 0.5, "The minimap should sit in the upper-right corner.")
 	var initial_map_data := dungeon.get_minimap_room_data()
-	assert(initial_map_data.size() == 6 and bool(initial_map_data[0]["current"]) and bool(initial_map_data[0]["visible"]) and bool(initial_map_data[1]["visible"]) and not bool(initial_map_data[2]["visible"]), "The minimap should show the current room and reveal the next room ahead.")
+	assert(initial_map_data.size() >= 5 and initial_map_data.size() <= 8, "Each floor should generate between five and eight rooms including preparation and boss rooms.")
+	assert(initial_map_data.size() - 2 >= 3 and initial_map_data.size() - 2 <= 6, "Each floor should contain three to six combat rooms.")
+	assert(bool(initial_map_data[0]["current"]) and bool(initial_map_data[0]["visited"]), "The preparation room should be the visited starting room.")
+	var graph_positions: Dictionary = {}
+	var visible_room_count := 0
+	var graph_edge_count := 0
+	for state in initial_map_data:
+		var grid_position: Vector2i = state["position"]
+		assert(not graph_positions.has(grid_position), "Generated floor rooms must occupy unique grid cells.")
+		graph_positions[grid_position] = state
+	for state in initial_map_data:
+		if bool(state["visible"]):
+			visible_room_count += 1
+		var neighbors: Array = state["neighbors"]
+		graph_edge_count += neighbors.size()
+		for neighbor in neighbors:
+			assert(graph_positions.has(neighbor), "Every generated door link should lead to a room in the floor graph.")
+		if not bool(state["visited"]):
+			assert(int(state["type"]) == -1, "Unvisited rooms should not disclose their room type on the minimap.")
+	var start_neighbors: Array = initial_map_data[0]["neighbors"]
+	var boss_neighbors: Array = initial_map_data.back()["neighbors"]
+	assert(visible_room_count == 1 + start_neighbors.size(), "The unexplored minimap should reveal only the starting room and its directly connected neighbors.")
+	assert(graph_edge_count >= 2 * (initial_map_data.size() - 1), "The generated floor should remain connected while allowing adjacent branches to link directly.")
+	assert(boss_neighbors.size() >= 1, "The boss room should remain connected even when another route reaches a neighboring cell.")
+	for first_index in range(initial_map_data.size() - 1):
+		var first_position: Vector2i = initial_map_data[first_index]["position"]
+		var first_neighbors: Array = initial_map_data[first_index]["neighbors"]
+		for second_index in range(first_index + 1, initial_map_data.size()):
+			var second_position: Vector2i = initial_map_data[second_index]["position"]
+			if absi(first_position.x - second_position.x) + absi(first_position.y - second_position.y) == 1:
+				assert(first_neighbors.has(second_position), "Any side-by-side rooms, including the boss, should have a direct connecting door.")
+	for room_index in dungeon._generated_rooms.size():
+		var graph_room: Room = dungeon._generated_rooms[room_index]
+		var expected_neighbors: Array = initial_map_data[room_index]["neighbors"]
+		var connected_door_count := 0
+		for door: Door in graph_room.doors:
+			if not door.has_destination():
+				assert(not door.enabled, "An exit without a destination should stay closed.")
+				continue
+			connected_door_count += 1
+			var destination := dungeon.get_node_or_null(door.tp_position) as Room
+			assert(destination != null, "Every openable room door should point to a generated room.")
+			var reciprocal_found := false
+			for reciprocal: Door in destination.doors:
+				if reciprocal.tp_position == graph_room.name:
+					reciprocal_found = true
+			assert(reciprocal_found, "Every room connection should have a reciprocal door in the destination.")
+		assert(connected_door_count == expected_neighbors.size(), "Each room should connect exactly the neighbors represented in the minimap.")
+	var horizontal_room_a := (load("res://world/room.tscn") as PackedScene).instantiate() as Room
+	var horizontal_room_b := (load("res://world/room.tscn") as PackedScene).instantiate() as Room
+	horizontal_room_a.name = "DoorSmokeA"
+	horizontal_room_b.name = "DoorSmokeB"
+	horizontal_room_a.combat_room = false
+	horizontal_room_b.combat_room = false
+	horizontal_room_a.position = Vector2(-800.0, -600.0)
+	horizontal_room_b.position = horizontal_room_a.position + Vector2(352.0, 0.0)
+	dungeon.add_child(horizontal_room_a)
+	dungeon.add_child(horizontal_room_b)
+	var horizontal_door_a := horizontal_room_a.get_door_in_direction(Vector2i.RIGHT)
+	var horizontal_door_b := horizontal_room_b.get_door_in_direction(Vector2i.LEFT)
+	horizontal_door_a.tp_position = horizontal_room_b.name
+	horizontal_door_b.tp_position = horizontal_room_a.name
+	horizontal_door_a.open()
+	horizontal_door_b.open()
+	dungeon._generated_rooms[0].deactivate()
+	horizontal_room_a.activate()
+	var door_test_player := dungeon.get_node("Player") as Player
+	Global.recently_moved = false
+	horizontal_door_a._on_area_2d_body_entered(door_test_player)
+	assert(not horizontal_room_a.active and horizontal_room_b.active, "Horizontal door entry should activate the destination room.")
+	assert(door_test_player.global_position.distance_to(horizontal_door_b.global_position) >= 15.0 and door_test_player.global_position.distance_to(horizontal_door_b.global_position) <= 30.0, "Horizontal door spawn should be safely inside but close to the destination doorway.")
+	assert(door_test_player.is_invulnerable(), "Entering a room should grant brief invulnerability against nearby enemies.")
+	door_test_player.set_physics_process(false)
+	door_test_player.global_position = horizontal_door_b.global_position
+	door_test_player.velocity = Vector2.LEFT * 100.0
+	horizontal_door_b._on_area_2d_body_entered(door_test_player)
+	await get_tree().create_timer(0.5).timeout
+	assert(horizontal_room_a.active and not horizontal_room_b.active, "A player held inside a door area while blocked should transition when the cooldown clears and movement points outward.")
+	door_test_player.set_physics_process(true)
+	await get_tree().create_timer(0.5).timeout
+	horizontal_room_b.deactivate()
+	horizontal_room_a.queue_free()
+	horizontal_room_b.queue_free()
+	dungeon._generated_rooms[0].activate()
+	door_test_player.global_position = dungeon._generated_rooms[0].get_room_center_position()
+	await get_tree().process_frame
 	dungeon._activate_room(dungeon._generated_rooms[1])
 	var advanced_map_data := dungeon.get_minimap_room_data()
-	assert(bool(advanced_map_data[1]["current"]) and bool(advanced_map_data[2]["visible"]) and not bool(advanced_map_data[3]["visible"]), "Entering a room should reveal its next neighbor on the minimap.")
+	assert(bool(advanced_map_data[1]["current"]) and bool(advanced_map_data[1]["visited"]) and bool(advanced_map_data[0]["visible"]), "Entering a neighboring room should update the current marker and retain discovered rooms.")
 	dungeon._activate_room(dungeon._generated_rooms[0])
 	var map_boss_room: Room = dungeon._generated_rooms.back() as Room
 	dungeon._activate_room(map_boss_room)
@@ -409,6 +509,7 @@ func _run() -> void:
 	assert(pause_menu.get_node("CenterContainer/Panel/Margin/VBox/Title").text == "PAUSED · FLOOR 1", "The floor number should be visible in the pause menu.")
 	var master_bus := AudioServer.get_bus_index("Master")
 	var original_master_volume := AudioServer.get_bus_volume_db(master_bus)
+	assert(original_master_volume <= -9.0, "The default master volume should be reduced from the original full setting.")
 	pause_menu.call("_set_master_volume", 0.4)
 	assert(is_equal_approx(AudioServer.get_bus_volume_db(master_bus), linear_to_db(0.4)), "Pause options should adjust master volume.")
 	pause_menu.call("_set_master_volume", db_to_linear(original_master_volume))
@@ -434,7 +535,7 @@ func _run() -> void:
 			assert(not is_instance_valid(previous_room) or not previous_room.active, "Previous floor rooms should be deactivated and removed during transition.")
 		var config_index := ((next_depth - 1) % 4) + 1
 		var expected_boss_path: String = expected_bosses[config_index - 1]
-		assert(dungeon._generated_rooms.size() == 6 and dungeon._generated_rooms.back().enemies.get_child(0).scene_file_path == expected_boss_path, "Depth %d should generate cycle slot %d and its configured boss." % [next_depth, config_index])
+		assert(dungeon._generated_rooms.size() >= 5 and dungeon._generated_rooms.size() <= 8 and dungeon._generated_rooms.back().enemies.get_child(0).scene_file_path == expected_boss_path, "Depth %d should generate five to eight rooms and cycle slot %d's configured boss." % [next_depth, config_index])
 		assert(dungeon._generated_rooms[0].name.begins_with("Floor_%02d_" % next_depth), "Generated room identity should show actual floor depth, not the cycle slot.")
 		if next_depth == 5:
 			assert(dungeon.get_node("Player") == persistent_player and persistent_player.inventory.passive_items.size() == persistent_inventory_size and persistent_player.inventory.has_passive_item(persistence_item), "Floor four to five must preserve the player instance and inventory.")
