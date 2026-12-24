@@ -1,14 +1,48 @@
 extends Node
 
+var _captured_death_payloads: Array[Dictionary] = []
+
 func _ready() -> void:
 	_run()
 
 func _run() -> void:
+	var progression_snapshot := {
+		"drops": Global.drops,
+		"boss_essences": Global.boss_essences,
+		"purchased_talents": Global.purchased_talents.duplicate(true),
+		"unlocked_content": Global.unlocked_content.duplicate(true),
+		"achievements": Global.achievements.duplicate(true),
+		"ascension_count": Global.ascension_count,
+		"ascension_points": Global.ascension_points,
+		"ascension_upgrades": Global.ascension_upgrades.duplicate(true),
+		"run_stats": Global.run_stats.duplicate(true),
+		"lifetime_stats": Global.lifetime_stats.duplicate(true)
+	}
+	# Run the smoke test against a clean in-memory profile, then restore the
+	# user's persisted profile at the end of the test.
+	Global.drops = Global.STARTING_DROPS
+	Global.boss_essences = 0
+	Global.purchased_talents.clear()
+	Global.unlocked_content = {"advanced_items": false}
+	Global.achievements.clear()
+	Global.ascension_count = 0
+	Global.ascension_points = 0
+	Global.ascension_upgrades = {"damage": 0}
+	assert(Global.get_talent_definitions().size() >= 40, "The expanded radial progression should expose a much broader set of existing-system upgrades.")
+	Global.purchased_talents = {"shopkeeper_instinct": 2}
+	assert(Global.get_effective_shop_cost(10) == 8, "Permanent shopkeeper talents should apply their discount to real store prices.")
+	Global.purchased_talents.clear()
 	var player_scene := load("res://player/player.tscn") as PackedScene
 	var player := player_scene.instantiate() as Player
 	get_tree().root.add_child.call_deferred(player)
 	await get_tree().process_frame
 	assert(player.stats.max_health == 3.0 and player.stats.health == 3.0, "Player should start with three health.")
+	var permanent_attack_bonus_snapshot: Dictionary = player.weapon_system.get("_permanent_attack_bonuses").duplicate(true)
+	player.weapon_system.set("_permanent_attack_bonuses", {"attack_infection_chance": 0.1, "attack_bounce": 1.0, "attack_pierce": 1.0, "attack_homing_strength": 2.5, "attack_fracture": 2.0, "attack_crit_chance": 0.1, "attack_explosion_radius": 18.0, "attack_proptosis": 1.0, "attack_double_shot": 1.0})
+	var permanent_attack_probe := AttackData.new()
+	player.weapon_system.call("_apply_permanent_attack_bonuses", permanent_attack_probe)
+	assert(is_equal_approx(permanent_attack_probe.infection_chance, 0.15) and permanent_attack_probe.bounce_count == 1 and permanent_attack_probe.pierce_count == 1 and is_equal_approx(permanent_attack_probe.homing_strength, 2.5) and permanent_attack_probe.fracture_on_hit_count == 2 and is_equal_approx(permanent_attack_probe.crit_chance, 0.1) and is_equal_approx(permanent_attack_probe.explosion_radius, 18.0) and permanent_attack_probe.proptosis_enabled and permanent_attack_probe.appended_shot_offsets.size() == 1, "Permanent Isaac-inspired tear mutations should modify the real AttackData path, including double shot.")
+	player.weapon_system.set("_permanent_attack_bonuses", permanent_attack_bonus_snapshot)
 	assert(is_equal_approx(player.blink_animation_player.get_animation("blink").length, 0.8), "Player hurt invulnerability should last slightly longer, for 0.8 seconds.")
 	var invulnerability_hit := Hitbox.new()
 	invulnerability_hit.damage = 1.0
@@ -35,6 +69,11 @@ func _run() -> void:
 	assert((floor_four_visual.get_node("Sprite2D") as Sprite2D).texture.resource_path.ends_with("baby_plum_animation.png"), "The floor-four boss should use the extracted Baby Plum animation sheet.")
 	assert((floor_four_visual.get_node("Sprite2D") as Sprite2D).hframes == 8, "Baby Plum should cycle the authored eight-frame idle row.")
 	floor_four_visual.free()
+	var spore_boss_visual := (load("res://enemies/spore_boss.tscn") as PackedScene).instantiate() as EnemyBase
+	var ring_boss_visual := (load("res://enemies/ring_boss.tscn") as PackedScene).instantiate() as ArtilleryBoss
+	assert(spore_boss_visual != null and ring_boss_visual != null and ring_boss_visual.get_pattern_directions(Vector2.RIGHT, true).size() == 8, "The added spore and ring bosses should load and expose distinct summon/radial attack patterns.")
+	spore_boss_visual.free()
+	ring_boss_visual.free()
 	var exit_visual := (load("res://world/floor_transition.tscn") as PackedScene).instantiate() as Node2D
 	assert((exit_visual.get_node("Marker") as Sprite2D).texture.resource_path.ends_with("trapdoor_corpse_big.png"), "Floor exits should use the Isaac-style trapdoor.")
 	exit_visual.free()
@@ -303,10 +342,39 @@ func _run() -> void:
 	var sale_runtime := ShopPriceMultiplierRuntime.new()
 	sale_runtime.configure(0.5, 0)
 	sale_runtime.activate()
+	var balance_before_run_reset := Global.drops
 	Global.reset_run_state()
-	assert(Global.drops == 8 and Global.shop_prices == [3, 5, 8], "Run reset should restore initial DNA and prices.")
+	assert(Global.drops == balance_before_run_reset and Global.shop_prices == [3, 5, 8], "Run reset should preserve unspent shared currency and reset floor shop prices.")
 	sale_runtime.deactivate()
 	assert(is_equal_approx(Global.shop_price_multiplier, 1.0), "Run reset should not let an old item runtime modify new-run shop prices.")
+	Global.drops = 12
+	assert(Global.purchase_talent("power") and Global.drops == 6 and Global.get_talent_level("power") == 1, "A permanent talent should consume its rebalanced shared-currency cost and persist its level.")
+	Global.drops = 11
+	assert(Global.purchase_talent("vitality") and Global.drops == 0, "Permanent health talent should use the shared coin balance.")
+	var progression_player := player_scene.instantiate() as Player
+	get_tree().root.add_child(progression_player)
+	await get_tree().process_frame
+	var base_player_stats := load("res://player/player_base_stats.tres") as Stats
+	assert(is_equal_approx(progression_player.stats.damage, base_player_stats.damage + 1.0), "Permanent talent bonuses should apply once when the next run's player initializes.")
+	assert(is_equal_approx(progression_player.stats.max_health, base_player_stats.max_health + 1.0) and is_equal_approx(progression_player.stats.health, progression_player.stats.max_health), "New run health should start full after permanent maximum-health bonuses.")
+	EventBus.player_died.connect(_capture_player_death)
+	progression_player.inventory.add_passive_item(load("res://items/data/blood_clot.tres") as ItemData)
+	progression_player.stats.health = 0.0
+	assert(_captured_death_payloads.size() == 1 and progression_player.inventory.passive_items.is_empty(), "Death should clear temporary items and emit its summary once even when effect cleanup recalculates zero health.")
+	EventBus.player_died.disconnect(_capture_player_death)
+	progression_player.free()
+	Global.unlocked_content["advanced_items"] = false
+	Global.boss_essences = 0
+	assert(not Global.can_purchase_talent("essence_armor"), "Boss Essence talent should stay locked until a boss unlock is earned.")
+	EventBus.emit_boss_killed({"floor_number": 1})
+	assert(Global.boss_essences == 1 and bool(Global.unlocked_content["advanced_items"]) and bool(Global.achievements.get("first_boss", false)), "Boss defeat should award an Essence, unlock its talent branch, and award the first-boss achievement.")
+	assert(Global.purchase_talent("essence_armor") and Global.boss_essences == 0, "An unlocked high-tier talent should consume Boss Essence currency.")
+	Global.record_floor_reached(4)
+	assert(Global.can_ascend() and bool(Global.achievements.get("deep_run", false)), "A run that reaches floor four and defeats a boss should unlock ascension and the deep-run achievement.")
+	assert(Global.ascend() and Global.ascension_points == 1 and Global.get_talent_level("power") == 0, "Ascension should reset talents and award points from floor depth.")
+	assert(not Global.ascend(), "One run must not repeatedly grant ascension points.")
+	assert(Global.purchase_ascension_damage() and Global.ascension_points == 0, "Ascension points should purchase a permanent damage upgrade.")
+	Global.reset_run_state()
 	var floor_one := load("res://world/floor_configurations/floor_01.tres") as FloorConfiguration
 	var floor_two := load("res://world/floor_configurations/floor_02.tres") as FloorConfiguration
 	var floor_three := load("res://world/floor_configurations/floor_03.tres") as FloorConfiguration
@@ -338,6 +406,12 @@ func _run() -> void:
 	assert(charger_runtime.get_phase_name() == &"charging", "Charger Boss should charge after the warning window.")
 	charger_runtime._physics_process(charger_runtime.charge_duration + 0.01)
 	assert(charger_runtime.get_phase_name() == &"recovering", "Charger Boss should enter a vulnerable recovery after each bounded charge.")
+	charger_runtime.die()
+	var boss_coin_drop_found := false
+	for child: Node in configured_boss_room.get_children():
+		if child.scene_file_path == "res://world/drop.tscn" and int(child.get("drop_value")) >= 10:
+			boss_coin_drop_found = true
+	assert(boss_coin_drop_found, "A defeated boss should leave a physical coin pickup with its substantial reward bonus.")
 	configured_boss_room.deactivate()
 	configured_boss_room.queue_free()
 	await get_tree().process_frame
@@ -390,14 +464,61 @@ func _run() -> void:
 		var enemy_body := enemy_scene.instantiate() as CharacterBody2D
 		assert(enemy_body != null and enemy_body.get_collision_mask_value(1) and enemy_body.get_collision_mask_value(3) and enemy_body.get_collision_mask_value(7), "Selected enemy collision mask invalid for %s: %d" % [enemy_scene.resource_path, enemy_body.collision_mask if enemy_body else 0])
 		enemy_body.free()
-	assert(roster_paths == ["bat_enemy.tscn", "bully_enemy.tscn", "globin_enemy.tscn", "host_enemy.tscn", "nerd_enemy.tscn", "pooter_enemy.tscn", "rapper_enemy.tscn"], "The normal demo roster should be an explicit list of complete existing enemy scenes.")
-	assert(not roster_paths.has("hopper_enemy.tscn") and load("res://enemies/hopper_enemy.tscn") is PackedScene, "Incomplete Hopper behavior should be excluded without deleting its scene.")
+	assert(roster_paths.size() == 33 and roster_paths.has("mimic_enemy.tscn") and roster_paths.has("berserker_enemy.tscn"), "The fallback roster should include the expanded tactical enemy set.")
+	assert(load("res://enemies/hopper_enemy.tscn") is PackedScene and load("res://enemies/splitter_enemy.tscn") is PackedScene and load("res://enemies/tactical_enemy.gd") is Script and load("res://enemies/pattern_boss.gd") is Script and load("res://enemies/fistula_boss.tscn") is PackedScene and load("res://enemies/mimic_enemy.tscn") is PackedScene and load("res://enemies/vis_boss.tscn") is PackedScene, "The tactical enemy and boss resources should load.")
+	assert(dungeon.get_floor_configuration_index(1) == 1 and dungeon.get_floor_configuration_index(2) == 1 and dungeon.get_floor_configuration_index(3) == 2 and dungeon.get_floor_configuration_index(4) == 2 and dungeon.get_floor_configuration_index(5) == 3 and dungeon.get_floor_configuration_index(7) == 4, "Enemy and boss pools should advance in two-floor chapters.")
 	Global.floor_number = 1
 	Global.drops = 17
 	get_tree().current_scene.add_child(dungeon)
 	await get_tree().process_frame
 	var floor_hud := dungeon.get_node("FloorHud") as FloorHud
 	assert(floor_hud != null and FileAccess.get_file_as_string("res://project.godot").contains("run/main_scene=\"res://ui/main_menu.tscn\""), "The project should start at its menu and the generated dungeon should include the floor HUD.")
+	var floor_one_configuration := dungeon.floor_configurations[0] as FloorConfiguration
+	var selected_floor_boss: Room = null
+	for generated_room: Room in dungeon.get("_generated_rooms"):
+		if generated_room.is_boss_room():
+			selected_floor_boss = generated_room
+	assert(floor_one_configuration.get_enemy_pool().size() == 10 and floor_one_configuration.get_boss_pool().size() == 5 and selected_floor_boss != null and floor_one_configuration.get_boss_pool().any(func(scene: PackedScene) -> bool: return scene.resource_path == selected_floor_boss.enemies.get_child(0).scene_file_path), "The first chapter should use its configured enemy pool and randomly select one boss from its chapter pool.")
+	var enemy_pool_sizes: Array[int] = []
+	var boss_pool_sizes: Array[int] = []
+	for configuration: FloorConfiguration in dungeon.floor_configurations:
+		enemy_pool_sizes.append(configuration.get_enemy_pool().size())
+		boss_pool_sizes.append(configuration.get_boss_pool().size())
+	assert(enemy_pool_sizes == [10, 20, 24, 29] and boss_pool_sizes == [5, 10, 9, 10], "The four two-floor chapters should expose their intended enemy and boss pool sizes.")
+	var death_screen := dungeon.get_node("DeathScreen") as CanvasLayer
+	death_screen.call("_on_player_died", {"floor_number": 1})
+	var balance_label := death_screen.get_node("ProgressionScreen/CurrencyBalance") as Label
+	var talent_map := death_screen.get_node("ProgressionScreen/TalentMapCanvas")
+	assert(death_screen.visible and balance_label.text.contains("COINS 17") and Global.is_talent_revealed("power") and not Global.is_talent_revealed("damage_edge"), "The progression view should start centered on the source node and current currencies.")
+	death_screen.call("_on_purchase_pressed")
+	assert(Global.is_talent_revealed("damage_edge") and Global.is_talent_revealed("vitality") and Global.is_talent_revealed("mobility") and Global.is_talent_revealed("volley") and not Global.is_talent_revealed("power_mastery"), "Buying the source node should reveal all four radial branches and keep later nodes hidden.")
+	Global.drops = 100
+	talent_map.selected_id = "damage_edge"
+	death_screen.call("_on_purchase_pressed")
+	assert(Global.is_talent_revealed("power_mastery") and Global.is_talent_revealed("precision") and not Global.is_talent_revealed("power_endurance"), "Buying a branch node should reveal its descendants without revealing deeper tiers early.")
+	talent_map.selected_id = "power_mastery"
+	death_screen.call("_on_purchase_pressed")
+	assert(Global.is_talent_revealed("power_endurance") and not Global.can_purchase_talent("power_endurance"), "A hybrid node should reveal from its branch while remaining purchase-locked until its second path is met.")
+	assert(Global.get_talent_level("power_mastery") == 1, "A multi-level node should remain at its first purchased level while revealing descendants.")
+	Global.drops = 100
+	death_screen.call("_on_purchase_pressed")
+	assert(Global.get_talent_level("power_mastery") == 2, "A multi-level node should remain purchasable after revealing its descendants.")
+	Global.drops = 100
+	talent_map.selected_id = "volley"
+	death_screen.call("_on_purchase_pressed")
+	talent_map.selected_id = "volley_damage"
+	death_screen.call("_on_purchase_pressed")
+	Global.drops = 100
+	assert(Global.can_purchase_talent("power_endurance"), "A hybrid node should become buyable after both existing branches meet its requirements.")
+	assert(death_screen.get_node("ProgressionScreen/MapViewButtons") is HBoxContainer and death_screen.get_node("ProgressionScreen/TalentInfoPanel") is PanelContainer, "The map should expose recenter/overview controls and a separate selected-node information panel.")
+	Global.drops = 17
+	Global.purchased_talents.clear()
+	Global._save_progression()
+	death_screen.call("_refresh_tree")
+	assert(death_screen.get_node("ProgressionScreen/ProgressionActions/RestartButton") is Button and death_screen.get_node("ProgressionScreen/ProgressionActions/MainMenuButton") is Button, "The progression map should keep small replay and exit actions at the bottom.")
+	get_tree().paused = false
+	Global.is_dead = false
+	death_screen.hide()
 	floor_hud._process(0.1)
 	assert(floor_hud.get_node_or_null("FloorHudScreen/FloorLabel") == null, "The floor number should not be shown during normal gameplay.")
 	var minimap := floor_hud.get_node("FloorHudScreen/FloorMiniMap") as FloorMiniMap
@@ -496,8 +617,8 @@ func _run() -> void:
 	var map_boss_room: Room = dungeon._generated_rooms.back() as Room
 	dungeon._activate_room(map_boss_room)
 	floor_hud._process(0.1)
-	assert(floor_hud.get_node("FloorHudScreen/BossHealthBar").visible and floor_hud.get_node("FloorHudScreen/BossName").text == "RAPPER", "The active boss room should display the boss health bar and name.")
 	var map_boss := map_boss_room.enemies.get_child(0) as EnemyBase
+	assert(floor_hud.get_node("FloorHudScreen/BossHealthBar").visible and floor_hud.get_node("FloorHudScreen/BossName").text == floor_hud.call("_get_boss_name", map_boss), "The active boss room should display the selected pooled boss health bar and name.")
 	var boss_health_before := map_boss.stats.health
 	map_boss.stats.health -= 1.0
 	assert((floor_hud.get_node("FloorHudScreen/BossHealthBar") as ProgressBar).value == boss_health_before - 1.0, "The boss health bar should follow the boss Stats signal.")
@@ -525,7 +646,6 @@ func _run() -> void:
 	var persistent_damage := persistent_player.stats.damage
 	var persistent_inventory_size := persistent_player.inventory.passive_items.size()
 	var run_generation := Global.run_state_generation
-	var expected_bosses := ["res://enemies/rapper_enemy.tscn", "res://enemies/charger_boss.tscn", "res://enemies/summoner_boss.tscn", "res://enemies/baby_plum_boss.tscn", "res://enemies/rapper_enemy.tscn", "res://enemies/charger_boss.tscn", "res://enemies/summoner_boss.tscn", "res://enemies/baby_plum_boss.tscn", "res://enemies/rapper_enemy.tscn"]
 	for next_depth in range(2, 10):
 		var previous_rooms: Array[Room] = dungeon._generated_rooms.duplicate()
 		assert(dungeon.advance_to_next_floor() and Global.floor_number == next_depth and Global.drops == 17, "Floor depth %d should advance while retaining DNA." % next_depth)
@@ -533,9 +653,14 @@ func _run() -> void:
 		await get_tree().process_frame
 		for previous_room in previous_rooms:
 			assert(not is_instance_valid(previous_room) or not previous_room.active, "Previous floor rooms should be deactivated and removed during transition.")
-		var config_index := ((next_depth - 1) % 4) + 1
-		var expected_boss_path: String = expected_bosses[config_index - 1]
-		assert(dungeon._generated_rooms.size() >= 5 and dungeon._generated_rooms.size() <= 8 and dungeon._generated_rooms.back().enemies.get_child(0).scene_file_path == expected_boss_path, "Depth %d should generate five to eight rooms and cycle slot %d's configured boss." % [next_depth, config_index])
+		var config_index := dungeon.get_floor_configuration_index(next_depth)
+		var stage_boss_pool: Array[PackedScene] = (dungeon.floor_configurations[config_index - 1] as FloorConfiguration).get_boss_pool()
+		var selected_boss_path: String = str(dungeon._generated_rooms.back().enemies.get_child(0).scene_file_path)
+		var selected_boss_is_valid: bool = false
+		for boss_scene: PackedScene in stage_boss_pool:
+			if boss_scene.resource_path == selected_boss_path:
+				selected_boss_is_valid = true
+		assert(dungeon._generated_rooms.size() >= 5 and dungeon._generated_rooms.size() <= 8 and selected_boss_is_valid, "Depth %d should generate five to eight rooms and select from two-floor chapter %d's boss pool." % [next_depth, config_index])
 		assert(dungeon._generated_rooms[0].name.begins_with("Floor_%02d_" % next_depth), "Generated room identity should show actual floor depth, not the cycle slot.")
 		if next_depth == 5:
 			assert(dungeon.get_node("Player") == persistent_player and persistent_player.inventory.passive_items.size() == persistent_inventory_size and persistent_player.inventory.has_passive_item(persistence_item), "Floor four to five must preserve the player instance and inventory.")
@@ -624,10 +749,12 @@ func _run() -> void:
 	bat_death_test.hurtbox.hurt.emit(lethal_player_hit)
 	await get_tree().process_frame
 	var death_test_drops := 0
+	var death_test_drop_value := 0
 	for child in death_test_room.get_children():
 		if child.scene_file_path == "res://world/drop.tscn":
 			death_test_drops += 1
-	assert(death_test_drops == 2, "Globin and Bat deaths should each produce their mandatory pickup without null instances.")
+			death_test_drop_value += int(child.get("drop_value"))
+	assert(death_test_drops == 2 and death_test_drop_value >= 4, "Globin and Bat deaths should each produce their improved minimum two-coin pickup.")
 	assert(death_test_room.enemies.get_child_count() == 1 and death_test_room.enemies.get_child(0).scene_file_path == "res://enemies/nerd_enemy.tscn", "The black Globin intentionally transforms into a Nerd on death, so the room correctly remains uncleared.")
 	var transformed_nerd := death_test_room.enemies.get_child(0) as EnemyBase
 	assert(transformed_nerd.global_position.is_equal_approx(globin_world_position), "Globin's transformed Nerd should stay at the Globin's world position in an offset room.")
@@ -674,14 +801,14 @@ func _run() -> void:
 		if room_child.scene_file_path == "res://world/drop.tscn":
 			physical_drop_count += 1
 			room_drop = room_child as Area2D
-	assert(physical_drop_count == 1 and room_drop != null and int(room_drop.get("drop_value")) == 5, "Green Bounty should add its reward to the single infected physical drop. count=%d value=%s" % [physical_drop_count, str(room_drop.get("drop_value") if room_drop != null else -1)])
+	assert(physical_drop_count == 1 and room_drop != null and int(room_drop.get("drop_value")) == 6, "Green Bounty and the baseline enemy payout should combine into one infected physical drop. count=%d value=%s" % [physical_drop_count, str(room_drop.get("drop_value") if room_drop != null else -1)])
 	assert(same_room_target.infected and not second_room_enemy.infected, "Patient Zero should select only an eligible uninfected target in the source room, even when another-room enemy is closer.")
 	patient_zero_runtime.call("_on_enemy_killed", {"infected": true, "position": killed_enemy.global_position, "room": collision_test_room})
 	assert(same_room_target.infected and not second_room_enemy.infected, "Repeated infection propagation should not infect the same enemy twice or cross room boundaries.")
 	var dna_before_bounty_pickup := Global.drops
 	player.stats.health = player.stats.max_health - 1.0
 	room_drop._on_body_entered(player)
-	assert(player.stats.health == player.stats.max_health and Global.drops == dna_before_bounty_pickup + 4, "Green Bounty pickup value should heal first and convert the remainder to DNA.")
+	assert(player.stats.health == player.stats.max_health and Global.drops == dna_before_bounty_pickup + 5, "The improved infected bounty should heal first and convert the remainder to DNA.")
 	patient_zero_runtime.deactivate()
 	room_projectile.set("MAX_LIFETIME", 0.05)
 	room_projectile.call("_physics_process", 0.06)
@@ -749,6 +876,17 @@ func _run() -> void:
 	await get_tree().process_frame
 	for stand in stands:
 		stand.free()
+	Global.drops = int(progression_snapshot["drops"])
+	Global.boss_essences = int(progression_snapshot["boss_essences"])
+	Global.purchased_talents = progression_snapshot["purchased_talents"]
+	Global.unlocked_content = progression_snapshot["unlocked_content"]
+	Global.achievements = progression_snapshot["achievements"]
+	Global.ascension_count = int(progression_snapshot["ascension_count"])
+	Global.ascension_points = int(progression_snapshot["ascension_points"])
+	Global.ascension_upgrades = progression_snapshot["ascension_upgrades"]
+	Global.run_stats = progression_snapshot["run_stats"]
+	Global.lifetime_stats = progression_snapshot["lifetime_stats"]
+	Global._save_progression()
 	player.hurt_audio_stream_player.stop()
 	player.free()
 
@@ -783,3 +921,6 @@ func _count_room_children_by_script(room: Room, script_path: String) -> int:
 		if child_script != null and child_script.resource_path == script_path:
 			count += 1
 	return count
+
+func _capture_player_death(payload: Dictionary) -> void:
+	_captured_death_payloads.append(payload)

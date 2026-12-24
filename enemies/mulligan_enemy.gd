@@ -49,6 +49,19 @@ func _physics_process(delta: float) -> void:
 func start_attack() -> void:
 	pass
 
+func die() -> void:
+	if _dead:
+		return
+	var minion_scene := load("res://enemies/pooter_enemy.tscn") as PackedScene
+	if minion_scene != null:
+		var room := get_room()
+		var minion := minion_scene.instantiate() as EnemyBase
+		if minion != null and room != null:
+			minion.position = position + Vector2(10.0, 0.0)
+			room.enemies.add_child(minion)
+			minion.grant_spawn_invulnerability(0.45)
+	super.die()
+
 func on_infected() -> void:
 	super()
 	attack_timer.wait_time *= 0.5

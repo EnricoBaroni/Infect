@@ -4,18 +4,21 @@ Este documento describe el proyecto actual. La guía de ejecución y las escenas
 
 ## Dirección
 
-Roguelike de acción cenital inspirado en *The Binding of Isaac*, con infección como mecánica propia y una economía de riesgo/recompensa. La demo prioriza una run completa y legible sobre ampliar contenido o construir sistemas genéricos.
+Roguelite incremental de acción cenital inspirado en *The Binding of Isaac*, con infección como mecánica propia. La economía de riesgo/recompensa conecta las compras temporales de tienda con talentos permanentes entre runs.
 
 ## Bucle y valores actuales
 
 - `project.godot` arranca en `ui/main_menu.tscn`; el menú solo ofrece `START RUN` y `QUIT`, Space inicia una run y Escape cierra el juego.
 - Cada planta genera entre 5 y 8 salas: tienda inicial, 3–6 salas de combate y jefe. La disposición nace como una red aleatoria en cuadrícula; todas las salas adyacentes se conectan directamente, incluida la sala del jefe, que puede tener varias entradas. El jefe se elige de una rama alejada de la tienda, pero no se fuerza siempre al nodo más distante. Al vencerlo aparece la trampilla.
-- Hay cuatro configuraciones que se repiten indefinidamente; la profundidad aumenta y la dificultad escala hasta el tier máximo configurado. Todas reutilizan las mismas cinco plantillas de combate. Sus jefes son Rapper, Charger, Summoner y Baby Plum (que conserva el patrón de Artillery).
-- Salud inicial/máxima: 3. ADN inicial: 8. Ataque base: 4 proyectiles. Cada proyectil tiene 5 % de probabilidad base de infectar, ajustada por suerte; infectar no quita el daño normal. Los fragmentos heredan el resultado del proyectil que los creó.
-- Un enemigo normal genera una recogida de valor 1; uno infectado, de valor 2. Al recoger, se cura un punto si falta salud y el valor restante se convierte en ADN.
-- La tienda activa tiene tres puestos independientes a 3/5/8 ADN. Cada uno vende su propia categoría, cambia oferta y sube su propio precio al comprar. Al cambiar de planta se renuevan ofertas y precios, y se conserva el saldo.
+- Hay cuatro pools de capítulo, uno por pareja de pisos; los pools de enemigos y jefes cambian en las profundidades 1/2, 3/4, 5/6 y 7+. La profundidad y la dificultad siguen aumentando; cada capítulo usa las cinco plantillas locales de combate.
+- Salud base: 3. El saldo compartido empieza en 8 monedas en una instalación nueva y persiste entre runs; las compras de tienda y talentos lo descuentan del mismo saldo. Ataque base: 4 proyectiles. Cada proyectil tiene 5 % de probabilidad base de infectar, ajustada por suerte; infectar no quita el daño normal. Los fragmentos heredan el resultado del proyectil que los creó.
+- Un enemigo deja una recogida física: valor mínimo 2, infectados suman 1 extra, resistentes dejan 3–4 y jefes al menos 10. Al recoger, se cura un punto si falta salud y el valor restante se convierte en moneda.
+- La tienda activa tiene tres puestos independientes a 3/5/8 monedas. Cada uno vende su propia categoría, cambia oferta y sube su propio precio al comprar. Al cambiar de planta se renuevan ofertas y precios, y se conserva el saldo.
+- `Global` guarda monedas, Boss Essences, talentos, logros, desbloqueos y ascensión en `user://infect_progression.cfg`. Al morir, `DeathScreen` abre un mapa radial continuo: cuatro ramas cardinales, enlaces híbridos entre ramas, nodos progresivos, arrastre y zoom; el panel lateral compra con la economía real. Los controles de centrar/vista general están sobre el mapa y jugar otra vez, salir y ascender quedan abajo; no se muestra resumen de estadísticas.
+- El mapa cuenta con 40 talentos conectados: estadísticas, alcance/suerte, homing, rebotes, perforación, explosiones, fragmentos, crítico, infección, descuentos y mejoras híbridas. Los talentos de combate modifican `Stats` o `AttackData` real del jugador. Tras un jefe, una Essence desbloquea estos nodos; las mejoras legendarias cuestan de 4 a 8 Essences.
+- El saldo se mantiene compartido entre run y tienda. El árbol usa costes más bajos para que una run de dos plantas permita varias compras; cada enemigo deja como mínimo 2 monedas, enemigos resistentes 3–4 y jefes 10 antes de bonificaciones.
 - Los 17 objetos disponibles están documentados en [`ITEM_CATALOG.md`](ITEM_CATALOG.md). Las máquinas de gachapón y recursos antiguos se conservan, pero no son la progresión activa.
-- El roster normal está limitado explícitamente a Bat, Bully, Globin, Host, Nerd, Pooter y Rapper. Los otros recursos de enemigos se conservan sin incorporarse automáticamente.
+- El fallback incluye 33 enemigos y 22 patrones tácticos añadidos. Los más recientes añaden emboscada, curación de aliados, teletransporte, invisibilidad, flanqueo, volleys, rebotes, perseguidores que guardan distancia, minas lentas, ráfagas de proximidad, patrones alternos y aceleración por poca vida. Los pools de capítulo crecen y reservan sus variantes más agresivas para los pisos avanzados.
 - El minimapa está arriba a la derecha y representa la cuadrícula real. Solo muestra salas visitadas y sus vecinas directas; conserva el historial visitado y no revela el piso completo. El número de piso solo aparece en el título del menú de pausa. La barra de jefe solo aparece en su sala.
 - `Esc` abre/cierra pausa; el menú permite continuar, reiniciar, volver al título y ajustar volumen maestro. Tras morir, Espacio reinicia; también se puede elegir reinicio o menú.
 
@@ -26,6 +29,7 @@ Roguelike de acción cenital inspirado en *The Binding of Isaac*, con infección
 - `EnemyBase` conserva infección, estados, daño, muerte, efectos y drops. `Room` administra enemigos, puertas, ownership de proyectiles y despeje de encuentros.
 - `WorldDungeonRandom` crea un grafo aleatorio conectado con posiciones cardinales y puertas bidireccionales; conecta todos los contactos laterales, incluidos los del jefe. Cambia las plantillas según configuración de planta. `world/world_dungeon.tscn` y la máquina de gachapón son una ruta histórica/manual, no la entrada configurada.
 - `StatsUI` se enlaza con el jugador e inventario actuales. `FloorHud` presenta minimapa y barra del jefe; las ofertas de tienda se muestran en un panel compacto inferior derecho. `Pauser` añade el piso al título de pausa; `PauseMenu`, `DeathScreen` y `MainMenu` administran pausa y run.
+- `Global` recibe señales existentes de enemigos, drops, compras y jefes para mantener estadísticas, economía, logros y guardado sin añadir otro autoload.
 - El juego apunta a Godot 4.8. Los nodos de sistemas del jugador se crean dinámicamente desde `player.gd`; no convertir esa decisión en refactor salvo que una necesidad concreta lo justifique.
 
 ## Validación
@@ -36,12 +40,9 @@ Estados que deben distinguirse: **implementado**, **estáticamente validado**, *
 
 ## Prioridad de trabajo
 
-1. Abrir la build en Godot y completar la run de comprobación en [`PLAYTEST_MATRIX.md`](PLAYTEST_MATRIX.md).
-2. Corregir bloqueos observados en esa run y registrar evidencia en [`DEMO_PLAN.md`](DEMO_PLAN.md).
-3. Ajustar ritmo, daño, economía y legibilidad usando resultados reales.
-4. Después decidir si hacen falta más plantillas de habitación y temas distintos para las plantas.
-
-No ampliar pools, roster, bosses, arquitectura procedural ni progresión larga antes de validar el bucle actual. Las ideas de largo plazo se apuntan en [`backlog.md`](backlog.md), sin tratarlas como compromisos de demo.
+1. Validar visualmente el panel de muerte y la decisión entre comprar objetos temporales o guardar monedas.
+2. Completar la prueba manual en [`PLAYTEST_MATRIX.md`](PLAYTEST_MATRIX.md) y registrar ajustes de ritmo/economía en [`DEMO_PLAN.md`](DEMO_PLAN.md).
+3. Ampliar especializaciones exclusivas y desbloqueos de categorías tras medir el bucle básico; no duplicar efectos ya presentes en los objetos.
 
 ## Límites y deuda conocida
 

@@ -1,0 +1,27 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://enemies/artillery_boss.tscn" id="1_base"]
+[ext_resource type="Script" path="res://enemies/ring_boss.gd" id="2_ring"]
+[ext_resource type="Script" path="res://system/stats.gd" id="3_stats"]
+
+[sub_resource type="Resource" id="RingBossStats"]
+script = ExtResource("3_stats")
+health = 64.0
+max_health = 64.0
+move_speed = 20.0
+metadata/_custom_type_script = "res://system/stats.gd"
+
+[node name="RingBoss" instance=ExtResource("1_base")]
+script = ExtResource("2_ring")
+stats = SubResource("RingBossStats")
+attack_interval = 2.65
+telegraph_duration = 0.55
+projectile_damage = 1.35
+projectile_speed = 160.0
+
+[node name="Sprite2D" parent="." index="0"]
+scale = Vector2(0.8, 0.8)
+modulate = Color(0.72, 0.35, 0.9, 1)
+
+[node name="AnimationTree" parent="." index="4"]
+active = false

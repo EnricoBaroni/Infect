@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://enemies/bat_enemy.tscn" id="1_base"]
+[ext_resource type="Script" path="res://enemies/splitter_enemy.gd" id="2_splitter"]
+
+[node name="SplitterEnemy" instance=ExtResource("1_base")]
+script = ExtResource("2_splitter")
+health_multiplier = 1.4
+speed_multiplier = 0.9

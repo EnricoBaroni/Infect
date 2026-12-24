@@ -9,7 +9,33 @@ const DEMO_ENEMY_ROSTER: Array[PackedScene] = [
 	preload("res://enemies/host_enemy.tscn"),
 	preload("res://enemies/nerd_enemy.tscn"),
 	preload("res://enemies/pooter_enemy.tscn"),
-	preload("res://enemies/rapper_enemy.tscn")
+	preload("res://enemies/rapper_enemy.tscn"),
+	preload("res://enemies/charger_enemy.tscn"),
+	preload("res://enemies/hopper_enemy.tscn"),
+	preload("res://enemies/mulligan_enemy.tscn"),
+	preload("res://enemies/splitter_enemy.tscn"),
+	preload("res://enemies/gaper_enemy.tscn"),
+	preload("res://enemies/spitter_enemy.tscn"),
+	preload("res://enemies/strafer_enemy.tscn"),
+	preload("res://enemies/leaper_enemy.tscn"),
+	preload("res://enemies/burrower_enemy.tscn"),
+	preload("res://enemies/nester_enemy.tscn"),
+	preload("res://enemies/bomber_enemy.tscn"),
+	preload("res://enemies/retaliator_enemy.tscn"),
+	preload("res://enemies/swarmer_enemy.tscn"),
+	preload("res://enemies/shieldling_enemy.tscn"),
+	preload("res://enemies/mimic_enemy.tscn"),
+	preload("res://enemies/healer_enemy.tscn"),
+	preload("res://enemies/teleporter_enemy.tscn"),
+	preload("res://enemies/ghost_enemy.tscn"),
+	preload("res://enemies/flanker_enemy.tscn"),
+	preload("res://enemies/volleyer_enemy.tscn"),
+	preload("res://enemies/bouncer_enemy.tscn"),
+	preload("res://enemies/leech_enemy.tscn"),
+	preload("res://enemies/mine_layer_enemy.tscn"),
+	preload("res://enemies/exploder_enemy.tscn"),
+	preload("res://enemies/caster_enemy.tscn"),
+	preload("res://enemies/berserker_enemy.tscn")
 ]
 const FLOOR_CYCLE_LENGTH := 4
 const GRID_DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
@@ -35,6 +61,7 @@ func _ready() -> void:
 	EventBus.room_entered.connect(_on_room_entered)
 	_spawn_rng.randomize()
 	_sync_progression_state_on_load()
+	Global.record_floor_reached(Global.floor_number)
 	_enemy_roster = _discover_enemy_roster()
 	_generate_floor()
 
@@ -86,7 +113,7 @@ func get_minimap_room_data() -> Array[Dictionary]:
 	return result
 
 func get_floor_configuration_index(floor_depth: int) -> int:
-	return posmod(maxi(1, floor_depth) - 1, FLOOR_CYCLE_LENGTH) + 1
+	return clampi(ceili(float(maxi(1, floor_depth)) / 2.0), 1, FLOOR_CYCLE_LENGTH)
 
 func notify_boss_room_cleared(room: Room) -> void:
 	if room == null or not room.is_boss_room():
@@ -110,6 +137,7 @@ func advance_to_next_floor() -> bool:
 		return false
 	Global.floor_number += 1
 	Global.difficulty_level = max(base_floor_difficulty, Global.floor_number)
+	Global.record_floor_reached(Global.floor_number)
 	Global.reset_shop_for_new_floor()
 	call_deferred("_generate_floor")
 	return true
@@ -144,7 +172,8 @@ func _generate_floor() -> void:
 		if room_instance.is_boss_room():
 			var floor_configuration := _get_floor_configuration(Global.floor_number)
 			if floor_configuration != null:
-				room_instance.set_boss_scene(floor_configuration.boss_scene)
+				var boss_pool := floor_configuration.get_boss_pool()
+				room_instance.set_boss_scene(boss_pool[_spawn_rng.randi_range(0, boss_pool.size() - 1)])
 		_generated_rooms.append(room_instance)
 
 	_connect_room_graph(_generated_rooms, grid_positions, room_edges)
@@ -200,7 +229,7 @@ func _build_floor_layout() -> Dictionary:
 	for room_index in ordered_positions.size():
 		room_index_by_position[ordered_positions[room_index]] = room_index
 	for room_index in range(ordered_positions.size() - 1):
-		for direction in [Vector2i.RIGHT, Vector2i.DOWN]:
+		for direction in GRID_DIRECTIONS:
 			var adjacent_position: Vector2i = ordered_positions[room_index] + direction
 			if not room_index_by_position.has(adjacent_position):
 				continue
@@ -326,14 +355,18 @@ func _set_room_door_destination(door: Door, destination_room_name: String) -> vo
 	door.tp_position = destination_room_name
 
 func _configure_enemy_generation(rooms: Array[Room]) -> void:
-	if _enemy_roster.is_empty():
+	var configuration := _get_floor_configuration(Global.floor_number)
+	var floor_enemy_pool := configuration.get_enemy_pool() if configuration != null else []
+	if floor_enemy_pool.is_empty():
+		floor_enemy_pool = _enemy_roster.duplicate()
+	if floor_enemy_pool.is_empty():
 		return
 	for room in rooms:
 		if not room.combat_room:
 			continue
 		if room.is_boss_room():
 			continue
-		room.set_enemy_pool(_enemy_roster)
+		room.set_enemy_pool(floor_enemy_pool)
 
 func _discover_enemy_roster() -> Array[PackedScene]:
 	return DEMO_ENEMY_ROSTER.duplicate()

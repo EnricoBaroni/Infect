@@ -417,3 +417,58 @@ La recuperación queda limitada a restaurar integridad y ejecutar estas comproba
 - El atajo del menú marca el evento como atendido antes de cambiar de escena o cerrar el juego, evitando consultar el viewport después de que el menú salga del árbol.
 - `git diff --check` — sin errores de whitespace; permanecen avisos de normalización LF/CRLF en recursos modificados.
 - Ningún paso visual ha sido validado en ventana. Revisar tamaño/legibilidad de HUD y menús, menú de pausa durante juego, carga del volumen, reinicio con Space después de morir y transición completa de planta a planta.
+
+## Hito incremental: moneda persistente, muerte y progresión permanente
+
+**Estado: núcleo implementado y validado con smoke en Godot 4.8 headless; validación visual pendiente.**
+
+### Cambios
+
+- `Global.drops` se conserva como saldo normal único. Una instalación nueva recibe 8 monedas; drops, compras de tienda y talentos usan ese saldo. Los drops corrientes valen 1, los infectados 2; enemigos normales ahora suman 1 moneda base a su pickup (2 mínimo, 3–4 los resistentes), y los jefes dejan 10 antes de bonos de objetos/talentos. Los costes de talentos bajan entre 25–50% según nodo y profundidad para que dos plantas rindan varias mejoras.
+- `Global` guarda saldo, Boss Essences, talentos, logros, desbloqueos, ascensiones y estadísticas históricas con `ConfigFile`. Los eventos existentes de muertes, recogidas, compras, pisos y jefes mantienen estas cifras.
+- Al morir, `Player` retira sus objetos pasivos temporales; `DeathScreen` abre un árbol a pantalla completa. Solo se ve el nodo raíz al principio; cada compra revela sus hijas, con conectores, estados de compra y tooltip. Abajo quedan botones pequeños para ascender, jugar otra vez o salir; no se incluye resumen de estadísticas.
+- Un jefe concede una Boss Essence y desbloquea el talento de nivel superior de vida. La rama consume Essences separadas del saldo normal.
+- El mapa radial usa posiciones y requisitos separados en `system/talent_map_layout.gd`, mientras `Global` conserva costes, niveles, moneda, requisitos y guardado. `ui/talent_map_canvas.gd` dibuja conexiones detrás de nodos, descubre ramas según compras, permite arrastrar/zoom y ofrece recentrado y vista general. `DeathScreen` muestra el detalle y la compra del nodo seleccionado, incluidos efectos actuales/siguientes y requisitos.
+- Ascensión se habilita tras alcanzar piso 4 y derrotar un jefe en la misma run. Reinicia talentos una vez en esa run, conserva monedas, Essences, logros y desbloqueos, y concede puntos según la profundidad. Los puntos pueden comprarse como daño permanente.
+- Se conserva la tienda e inventario temporales existentes. Al reiniciar la escena tras morir desaparecen los objetos/effects de la run; el jugador aplica los bonos permanentes sobre su recurso base una vez.
+- No se añadieron clases de especialización mutuamente excluyentes ni una expansión de pools de objetos. La rama Essence y el talento de proyectil desbloquean opciones funcionales; ampliar especializaciones queda pendiente.
+
+### Comprobaciones
+
+- Godot 4.8 estable, editor/importación en copia temporal del proyecto — registro de clases e importación completados. Godot notificó limitaciones del entorno al crear `user://` y leer certificados.
+- `tests/demo_economy_smoke_test.tscn` — `demo_economy_smoke_test: PASS`. Añade comprobaciones de saldo tras reset, compra y efecto de talentos, vida completa, limpieza de objetos en muerte sin emitir muerte duplicada, recompensa física de monedas de jefe, desbloqueo por jefe, Essence, logros, ascensión de una sola vez, mapa radial, compra multinivel y requisitos híbridos.
+- Escena principal en headless — exit code 0, sin errores de script.
+- Comprobación en un proceso nuevo del archivo de guardado de prueba — `progression_reload_check: PASS` para monedas, ascensiones, logro y desbloqueo.
+- Para aislar los datos reales, la copia de prueba escribió el guardado en un archivo del proyecto. No se pudo comprobar el destino de producción `user://infect_progression.cfg` dentro de esta sesión porque el entorno bloquea crear la carpeta de usuario. También se mantienen avisos del entorno Steam de logs/certificados, advertencias de navegación 2D y recursos retenidos al salir.
+- El smoke no sustituye la prueba manual: falta validar la escala del panel de muerte y jugar varias runs en ventana.
+
+## Hito: expansión del mapa y pools por capítulo
+
+**Estado: implementado; smoke headless en Godot 4.8 PASS.**
+
+- El mapa pasa a 40 talentos: las mejoras nuevas reutilizan estadísticas y campos reales de `AttackData` para alcance, suerte, velocidad, infección, perforación, homing, rebotes, fragmentos, crítico, explosión y Proptosis. Hay nodos híbridos que enlazan dos o tres ramas. Los talentos compuestos agregan varias estadísticas con el mismo guardado por ID.
+- La rama de Esencias incluye compras de 4, 5, 6 y 8 Esencias. `Double Vision` cuesta 8 y agrega una lágrima asociada a cada trayectoria; Crown of Spores cuesta 6 e incluye daño y un proyectil extra.
+- `FloorConfiguration` define pools de escenas por capítulo. `WorldDungeonRandom` agrupa pisos 1/2, 3/4, 5/6 y 7+, elige el enemigo de salas desde el pool de ese capítulo y sortea el jefe dentro de su pool.
+- Se incorporaron Hopper, Charger y Mulligan al fallback. Mulligan genera un Pooter al morir; Splitter es un nuevo enemigo que deja dos Nerds al morir. Se añadieron Spore Mother y Ring Warden a los pools; Ring Warden alterna abanicos dirigidos con una descarga circular de ocho proyectiles.
+- Los enemigos de tiers altos se introducen a partir del capítulo dos y la dificultad sigue elevando vida/velocidad en cada profundidad. Se revisó además el enlace del grafo para conectar habitaciones adyacentes independientemente de su orientación.
+- El smoke valida agregación de AttackData, descuento persistente, escenas nuevas, ataques del Ring Warden, pools por parejas de pisos y jefes seleccionados desde los pools.
+- La inspiración para las pools por capítulo y la diversidad de roles de enemigos se contrastó con la [estructura de pools de jefes](https://bindingofisaacrebirth.wiki.gg/wiki/Boss) y el [bestario de enemigos](https://bindingofisaacrebirth.wiki.gg/wiki/Enemy) de Isaac. No se descargaron assets externos; los nuevos recursos usan texturas existentes del proyecto.
+
+## Hito: roster táctico ampliado
+
+- El fallback registra **21 enemigos**. Se añadieron diez arquetipos configurables sobre `EnemyBase`: Gaper (embestida), Spitter (mantiene distancia y dispara abanicos), Strafing Globin (orbita y dispara), Leaper (salto de carga), Burrower (se oculta y reaparece), Nester (genera Pooters), Bomber (abanico ancho), Retaliator (contraataque), Swarmer (acoso veloz) y Shieldling (órbita defensiva).
+- Se añadieron ocho jefes con patrones diferenciados: Monstro (abanico/radial), Dingle (carga y anillo), Duke of Flies (invoca esbirros), Gurdy (torretas con alternancia de patrones), Pin (se oculta y emerge cerca), Loki (cruz giratoria y tiro dirigido), Gemini (órbita y ráfaga) y Fistula (se divide al morir).
+- Las pools por capítulo quedan en **10–18 enemigos** y **4–6 jefes** según el tramo de dos pisos; los arquetipos más agresivos se concentran en los pisos posteriores.
+- Se reutilizan sprites y balas que ya están en el proyecto; las diferencias de color y los patrones hacen legible cada rol. Referencias de diseño: [lista y pools de jefes](https://bindingofisaacrebirth.wiki.gg/wiki/Boss) y [bestario de enemigos](https://bindingofisaacrebirth.wiki.gg/wiki/Enemy).
+
+## Hito: segunda expansión de combate
+
+- El fallback crece de 21 a **33 enemigos**. Doce nuevos patrones: Mimic/emboscada, Healer/curación de aliados, Blinker/teletransporte, Ghost/fases de intangibilidad, Flanker/entrada por el costado, Volleyer/ráfaga escalonada, Bouncer/rebotes, Leech/acoso que rompe distancia, Mine Layer/disparo lento de zona, Exploder/ráfaga al acercarse, Caster/abanico alterno y Berserker/aceleración al perder vida.
+- Se añaden **ocho jefes**: Widow invocadora, Haunt que se oculta y reaparece, Gurglings de carga y ráfaga, Wormwood de enterrado y anillo, Rainmaker orbital con abanico, Bloat con cruces cardinales, Chub con embestida y Vis de gran abanico.
+- Las pools por capítulo pasan a 10, 20, 24 y 29 enemigos; sus pools de jefe tienen 5, 10, 9 y 10 opciones. Los contenidos tardíos combinan los patrones más agresivos.
+- Los patrones toman motivos de enemigos y jefes de *Isaac: Repentance+* y usan sprites y proyectiles locales del proyecto. No se descargaron assets.
+
+### Ajuste de progresión temprana
+
+- El primer capítulo (pisos 1–2) conserva una pool de diez enemigos de lectura directa y cinco jefes: Rapper, Spore Mother, Monstro, Dingle y Gurglings. Mimic, Leech, Bouncer, Volleyer y Haunt pasan al capítulo siguiente o posterior.
+- El capítulo de pisos 3–4 queda con veinte enemigos y diez opciones de jefe; la selección de enemigos invisibles, emboscadores y patrones de presión fuerte empieza después de los dos pisos iniciales.

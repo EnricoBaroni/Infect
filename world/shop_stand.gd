@@ -92,8 +92,8 @@ func _refresh_label() -> void:
 	var price := get_display_price()
 	var instruction := "[E] Comprar"
 	if Global.drops < get_display_price():
-		instruction = "Saldo insuficiente: %d / %d ADN" % [Global.drops, price]
-	offer_label.text = "%s\n%s\n%s\nPrecio: %d ADN\n%s" % [category_name, current_item.name, current_item.description, price, instruction]
+		instruction = "Saldo insuficiente: %d / %d monedas" % [Global.drops, price]
+	offer_label.text = "%s\n%s\n%s\nPrecio: %d monedas\n%s" % [category_name, current_item.name, current_item.description, price, instruction]
 
 func _on_body_entered(body: Node2D) -> void:
 	if not body.is_in_group("player"):

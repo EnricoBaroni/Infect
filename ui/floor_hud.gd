@@ -120,4 +120,40 @@ func _get_boss_name(boss: EnemyBase) -> String:
 		return "SUMMONER"
 	if boss_scene_path.ends_with("artillery_boss.tscn"):
 		return "ARTILLERY"
+	if boss_scene_path.ends_with("spore_boss.tscn"):
+		return "SPORE MOTHER"
+	if boss_scene_path.ends_with("monstro_boss.tscn"):
+		return "MONSTRO"
+	if boss_scene_path.ends_with("dingle_boss.tscn"):
+		return "DINGLE"
+	if boss_scene_path.ends_with("duke_boss.tscn"):
+		return "DUKE OF FLIES"
+	if boss_scene_path.ends_with("gurdy_boss.tscn"):
+		return "GURDY"
+	if boss_scene_path.ends_with("pin_boss.tscn"):
+		return "PIN"
+	if boss_scene_path.ends_with("loki_boss.tscn"):
+		return "LOKI"
+	if boss_scene_path.ends_with("gemini_boss.tscn"):
+		return "GEMINI"
+	if boss_scene_path.ends_with("fistula_boss.tscn"):
+		return "FISTULA"
+	if boss_scene_path.ends_with("widow_boss.tscn"):
+		return "WIDOW"
+	if boss_scene_path.ends_with("haunt_boss.tscn"):
+		return "HAUNT"
+	if boss_scene_path.ends_with("gurglings_boss.tscn"):
+		return "GURGLINGS"
+	if boss_scene_path.ends_with("wormwood_boss.tscn"):
+		return "WORMWOOD"
+	if boss_scene_path.ends_with("rainmaker_boss.tscn"):
+		return "RAINMAKER"
+	if boss_scene_path.ends_with("bloat_boss.tscn"):
+		return "BLOAT"
+	if boss_scene_path.ends_with("chub_boss.tscn"):
+		return "CHUB"
+	if boss_scene_path.ends_with("vis_boss.tscn"):
+		return "VIS"
+	if boss_scene_path.ends_with("ring_boss.tscn"):
+		return "RING WARDEN"
 	return boss.name.to_upper()

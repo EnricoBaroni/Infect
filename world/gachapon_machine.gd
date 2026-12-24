@@ -11,7 +11,7 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	body_exited.connect(_on_body_exited)
 	press_e.visible = false
-	press_e.text = "Press E\n" + str(cost) + " 🧪"
+	press_e.text = "Press E\n" + str(cost) + " coins"
 
 func _process(_delta: float) -> void:
 	if not player_inside:

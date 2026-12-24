@@ -57,13 +57,16 @@ func die() -> void:
 	if _dead:
 		return
 	_dead = true
+	var room := get_room()
+	var coin_bonus := 9 if room != null and room.is_boss_room() else (3 if stats != null and stats.max_health >= 8.0 else (2 if stats != null and stats.max_health >= 5.0 else 1))
+	coin_bonus += int(Global.get_permanent_stat_bonuses().get("coin_bonus", 0.0))
 	var death_payload := {
 		"enemy": self,
 		"enemy_name": name,
 		"infected": infected,
 		"position": global_position,
 		"room": get_room(),
-		"physical_drop_bonus": 0
+		"physical_drop_bonus": coin_bonus
 	}
 	EventBus.emit_enemy_killed(death_payload)
 	var death_effect_instance: Node = DEATH_EFFECT.instantiate()

@@ -10,6 +10,12 @@ var _charge_active := false
 var _charge_elapsed := 0.0
 var _charge_direction := Vector2.RIGHT
 var _cadence_shot_count: int = 0
+var _permanent_extra_projectiles := 0
+var _permanent_attack_bonuses: Dictionary = {}
+
+func _ready() -> void:
+	_permanent_attack_bonuses = Global.get_permanent_stat_bonuses()
+	_permanent_extra_projectiles = int(_permanent_attack_bonuses.get("extra_projectile", 0.0))
 
 func try_fire(
 	attack_vector: Vector2,
@@ -35,6 +41,7 @@ func try_fire(
 	attack_data.direction = _charge_direction if _charge_direction != Vector2.ZERO else Vector2.RIGHT
 	attack_data.damage = stats.damage
 	attack_data.split_count = 3
+	attack_data.split_count += _permanent_extra_projectiles
 	attack_data.infection_chance = 0.05
 	attack_data.speed = stats.bullet_speed
 	attack_data.max_distance = stats.range
@@ -46,6 +53,7 @@ func try_fire(
 
 	if attack_evaluation:
 		attack_evaluation.apply_to_attack_data(attack_data)
+	_apply_permanent_attack_bonuses(attack_data)
 
 	if not attack_data.charge_enabled:
 		_charge_active = false
@@ -126,6 +134,24 @@ func _emit_attack(attack_data: AttackData, bullet_scene: PackedScene, cooldown: 
 
 	fire_rate_timer.start(max(0.01, cooldown))
 	_process_cadence(attack_data, bullet_scene)
+
+func _apply_permanent_attack_bonuses(attack_data: AttackData) -> void:
+	attack_data.infection_chance = clampf(attack_data.infection_chance + float(_permanent_attack_bonuses.get("attack_infection_chance", 0.0)), 0.0, 0.75)
+	attack_data.bounce_count += int(_permanent_attack_bonuses.get("attack_bounce", 0.0))
+	attack_data.pierce_count += int(_permanent_attack_bonuses.get("attack_pierce", 0.0))
+	attack_data.homing_strength += float(_permanent_attack_bonuses.get("attack_homing_strength", 0.0))
+	if attack_data.homing_strength > 0.0:
+		attack_data.homing_radius = maxf(attack_data.homing_radius, 140.0)
+	attack_data.fracture_on_hit_count += int(_permanent_attack_bonuses.get("attack_fracture", 0.0))
+	attack_data.crit_chance = clampf(attack_data.crit_chance + float(_permanent_attack_bonuses.get("attack_crit_chance", 0.0)), 0.0, 0.75)
+	attack_data.crit_multiplier = maxf(attack_data.crit_multiplier, 1.7)
+	attack_data.explosion_radius += float(_permanent_attack_bonuses.get("attack_explosion_radius", 0.0))
+	if attack_data.explosion_radius > 0.0:
+		attack_data.explosion_inherits_infection = true
+	if float(_permanent_attack_bonuses.get("attack_proptosis", 0.0)) > 0.0:
+		attack_data.proptosis_enabled = true
+	if float(_permanent_attack_bonuses.get("attack_double_shot", 0.0)) > 0.0:
+		attack_data.appended_shot_offsets.append(deg_to_rad(4.0))
 
 func _process_cadence(attack_data: AttackData, bullet_scene: PackedScene) -> void:
 	if attack_data.cadence_interval <= 0:

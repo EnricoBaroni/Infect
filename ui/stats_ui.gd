@@ -55,7 +55,7 @@ func _process(_delta):
 	range_label.text = "🏹 " + str(player_stats.range)
 	bullet_speed_label.text = "💧 " + str(player_stats.bullet_speed)
 	luck_label.text = "🍀 " + str(player_stats.luck)
-	drops_label.text = "🧪 " + str(Global.drops)
+	drops_label.text = "COINS " + str(Global.drops)
 
 func _on_node_added(node: Node) -> void:
 	if node is Player:

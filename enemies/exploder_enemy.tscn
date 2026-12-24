@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://enemies/bat_enemy.tscn" id="1_base"]
+[ext_resource type="Script" path="res://enemies/tactical_enemy.gd" id="2_script"]
+
+[node name="Exploder" instance=ExtResource("1_base")]
+script = ExtResource("2_script")
+pattern = 19
+health_scale = 1.6
+speed_scale = 0.85
+tint = Color(1.0, 0.38, 0.2)

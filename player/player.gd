@@ -14,6 +14,7 @@ var input_vector: = Vector2.ZERO
 var attack_vector: = Vector2.ZERO
 var infection_mode := false
 var _invulnerable_until_msec := 0
+var _death_started := false
 
 @onready var body_animation_tree: AnimationTree = $Body/BodyAnimationTree
 @onready var head_animation_tree: AnimationTree = $Head/HeadAnimationTree
@@ -45,11 +46,28 @@ func _ready() -> void:
 	_ensure_projectile_system()
 	_ensure_weapon_system()
 	stat_evaluation.inventory = inventory
+	_apply_permanent_progression()
 	if stat_evaluation.current_stats != null:
 		stats = stat_evaluation.current_stats
 	stat_evaluation.recalculate()
 	hurtbox.hurt.connect(take_hit.call_deferred)
 	stats.no_health.connect(die)
+
+func _apply_permanent_progression() -> void:
+	if stat_evaluation == null or stat_evaluation.base_stats == null or has_meta("permanent_progression_applied"):
+		return
+	var bonuses := Global.get_permanent_stat_bonuses()
+	stat_evaluation.base_stats.damage += float(bonuses.get("damage", 0.0))
+	stat_evaluation.base_stats.max_health += float(bonuses.get("max_health", 0.0))
+	stat_evaluation.base_stats.health = stat_evaluation.base_stats.max_health
+	if stat_evaluation.current_stats != null:
+		stat_evaluation.current_stats.health = stat_evaluation.base_stats.max_health
+	stat_evaluation.base_stats.move_speed *= 1.0 + float(bonuses.get("move_speed_multiplier", 0.0))
+	stat_evaluation.base_stats.fire_rate *= maxf(0.25, 1.0 - float(bonuses.get("fire_rate_multiplier", 0.0)))
+	stat_evaluation.base_stats.bullet_speed += float(bonuses.get("bullet_speed", 0.0))
+	stat_evaluation.base_stats.range += float(bonuses.get("range", 0.0))
+	stat_evaluation.base_stats.luck += float(bonuses.get("luck", 0.0))
+	set_meta("permanent_progression_applied", true)
 
 func _physics_process(delta: float) -> void:
 	var bodyState = body_playback.get_current_node()
@@ -64,6 +82,12 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 func die() -> void:
+	if _death_started:
+		return
+	_death_started = true
+	if inventory != null:
+		for item: ItemData in inventory.passive_items.duplicate():
+			inventory.remove_passive_item(item)
 	hide()
 	remove_from_group("player")
 	EventBus.emit_player_died({"player": self, "floor_number": Global.floor_number, "position": global_position})

@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://enemies/artillery_boss.tscn" id="1_base"]
+[ext_resource type="Script" path="res://enemies/pattern_boss.gd" id="2_script"]
+
+[node name="GeminiBoss" instance=ExtResource("1_base")]
+script = ExtResource("2_script")
+pattern = 6
+health_scale = 5.0
+speed_scale = 1.15
+tint = Color(0.29, 0.84, 0.68)
+
+[node name="AnimationTree" parent="." index="4"]
+active = false
